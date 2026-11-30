@@ -1,13 +1,16 @@
 // "Outside": the weather card for when the background photo already shows the weather and the block next to the greeting
 // says how it feels (config.wxAnim = "outside"). It holds what is worth knowing and shown nowhere else, the most pressing
 // first: an official warning (DWD), pollen while they fly, UV from 3, the air when it is poor; then today's high / low, the
-// wind and sunrise / sunset. The sensors are found by their integration (dwd_weather_warnings, dwd_pollenflug, openuv, an
+// wind and sunrise / sunset. The sensors are found by their integration (nl_weather, kleenex_pollenradar, openuv, an
 // "aqi" sensor); the settings can pick others.
 import { html, nothing } from "lit";
 import { t, locale, timeOpts } from "./i18n.js";
 import { num, unavailable } from "./util.js";
 import { pressDir, wxDays } from "./cards.js";
 import { wxIcon, nightAt, nightCond } from "./sky.js";
+import { pollenCards, pollenSources } from "./pollen.js";
+import { kleenexStates } from "./kleenex-pollen.js";
+import { warningSource, warningData } from "./nl-weather-warnings.js";
 
 const hm = d => d.toLocaleTimeString(locale(), timeOpts());
 const st = (p, id) => (id && p.hass.states[id]) || null;
@@ -19,9 +22,8 @@ const byPlatform = (p, platform, tk) => reg(p).find(e => e.platform === platform
 /** the sensors this card reads: the settings' choice, else what is found */
 export function outsideSources(p) {
   const c = p.config || {}, hass = p.hass;
-  const warn = c.outWarn || byPlatform(p, "dwd_weather_warnings", "current_warning_level")
-    || Object.keys(hass.states).find(id => id.startsWith("sensor.") && hass.states[id].attributes.warning_count != null && !/vorwarn|advance|prewarn/.test(id)) || null;
-  const pollen = c.outPollen?.length ? c.outPollen : reg(p).filter(e => e.platform === "dwd_pollenflug" && hass.states[e.entity_id]).map(e => e.entity_id);
+  const warn = warningSource(hass.states, hass.entities, c.outWarn, p.home?.weather?.entity_id);
+  const pollen = pollenSources(hass.states, hass.entities, c.outPollenNative);
   const uv = c.outUv || byPlatform(p, "openuv", "current_uv_index") || null;
   const aqi = c.outAqi || Object.keys(hass.states).filter(id => id.startsWith("sensor.") && hass.states[id].attributes.device_class === "aqi").sort((a, b) => /u_?s_/.test(b) - /u_?s_/.test(a))[0] || null;
   return { warn, pollen, uv, aqi };
@@ -29,19 +31,14 @@ export function outsideSources(p) {
 
 /** the active warnings of a DWD-style sensor: [{ name, level, color, start, end, headline, text }], the worst first */
 export function warnings(s) {
-  if (!ok(s)) return [];
-  const a = s.attributes, n = num(a.warning_count) ?? 0, out = [], when = v => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; };
-  for (let i = 1; i <= n; i++) {
-    const name = a[`warning_${i}_name`]; if (!name) continue;
-    out.push({ name: name.charAt(0) + name.slice(1).toLowerCase(), level: num(a[`warning_${i}_level`]) ?? 1, color: a[`warning_${i}_color`] || "#ffeb3b",
-      start: when(a[`warning_${i}_start`]), end: when(a[`warning_${i}_end`]), headline: a[`warning_${i}_headline`] || "", text: a[`warning_${i}_description`] || "" });
-  }
-  return out.sort((x, y) => y.level - x.level);
+  return warningData(s, Date.now(), locale()).warnings;
 }
+const warningFailed = (p, src) => src.warn && warningData(st(p, src.warn), Date.now(), locale()).status !== "ok";
 /** the pollen kinds flying today or tomorrow: [{ name, today, tomorrow }], the strongest first */
 export function pollenToday(p, src) {
-  return src.pollen.map(id => st(p, id)).filter(ok).map(s => ({ name: s.attributes.friendly_name || s.entity_id, today: num(s.state) ?? 0, tomorrow: num(s.attributes.state_tomorrow) ?? 0 }))
-    .filter(x => x.today > 0 || x.tomorrow > 0).sort((x, y) => y.today - x.today || y.tomorrow - x.tomorrow);
+  const states = kleenexStates(src.pollen.map(id => st(p, id)), p.hass.states, p.hass.entities, new Date(), p.hass.config?.time_zone);
+  const cards = pollenCards(states, locale());
+  return cards.length || !src.pollen.length ? cards : [{ name: t("Pollen"), today: null, tomorrow: null, details: [] }];
 }
 /** UV and air quality as numbers (null when unknown); UV falls back to the weather's own index */
 export function uvAqi(p, src, w) {
@@ -50,7 +47,7 @@ export function uvAqi(p, src, w) {
 }
 export const untilText = d => { const tom = new Date(); tom.setDate(tom.getDate() + 1); return d.toDateString() === new Date().toDateString() ? hm(d) : d.toDateString() === tom.toDateString() ? `${t("morgen")} ${hm(d)}` : d.toLocaleDateString(locale(), { weekday: "short" }) + " " + hm(d); };
 
-export const POLLEN_WORD = v => v >= 2.5 ? t("hoog") : v >= 1.5 ? t("matig") : t("laag");
+export const POLLEN_WORD = v => v == null ? "—" : v >= 2.5 ? t("hoog") : v >= 1.5 ? t("matig") : t("laag");
 export const UV_WORD = v => v >= 11 ? t("extreem") : v >= 8 ? t("zeer hoog") : v >= 6 ? t("hoog") : v >= 3 ? t("matig") : t("laag");
 export const AQI_WORD = v => v > 150 ? t("ongezond") : v > 100 ? t("bedenkelijk") : v > 50 ? t("matig") : t("goed");
 
@@ -58,8 +55,8 @@ export const AQI_WORD = v => v > 150 ? t("ongezond") : v > 100 ? t("bedenkelijk"
 function facts(p, w, src) {
   const out = [], hass = p.hass, a = w?.attributes || {};
   // pollen: the strongest kind flying today
-  const pol = src.pollen.map(id => st(p, id)).filter(ok).map(s => ({ s, v: num(s.state) ?? 0 })).sort((x, y) => y.v - x.v)[0];
-  if (pol && pol.v > 0) out.push({ k: "pollen", icon: "mdi:flower-pollen-outline", label: t("Pollen"), value: `${pol.s.attributes.friendly_name || ""} · ${POLLEN_WORD(pol.v)}`, hot: pol.v >= 1.5 });
+  const pol = pollenToday(p, src).flatMap(card => [card, ...card.details]).filter(row => row.today != null).sort((left, right) => right.today - left.today)[0];
+  if (pol && pol.today > 0) out.push({ k: "pollen", icon: "mdi:flower-pollen-outline", label: t("Pollen"), value: `${pol.name} · ${POLLEN_WORD(pol.today)}`, hot: pol.today >= 1.5 });
   const uvs = st(p, src.uv), uv = ok(uvs) ? num(uvs.state) : num(a.uv_index);
   if (uv != null && uv >= 3) out.push({ k: "uv", icon: "mdi:sun-wireless-outline", label: "UV", value: `${Math.round(uv)} · ${UV_WORD(uv)}`, hot: uv >= 6 });
   const aqs = st(p, src.aqi), aqi = ok(aqs) ? num(aqs.state) : null;
@@ -79,7 +76,8 @@ const FOCUS = { pollen: "pollen", uv: "kpi-uv", aqi: "kpi-aqi", today: "week", w
 
 /** the active warnings as a line under the greeting: names and until when; a tap opens them in the weather popup */
 export function warningItem(p) {
-  const src = outsideSources(p), warn = warnings(st(p, src.warn)); if (!warn.length) return null;
+  const src = outsideSources(p), warn = warnings(st(p, src.warn));
+  if (!warn.length) return warningFailed(p, src) ? { k: "warnings", icon: "mdi:information-outline", title: t("Waarschuwingen niet beschikbaar"), text: t("Controleer de waarschuwingsbron"), tap: () => p.openPopup({ type: "weather", focus: "warn" }) } : null;
   const until = warn.map(x => x.end).filter(Boolean).sort((x, y) => y - x)[0];
   return { k: "warnings", icon: "mdi:alert-outline", title: warn.map(x => x.name).join(` ${t("en")} `), text: until ? t("tot {t}", { t: untilText(until) }) : t("waarschuwing"), tap: () => p.openPopup({ type: "weather", focus: "warn" }) };
 }
@@ -91,15 +89,16 @@ export function outsideCard(p, w) {
     <div class="i">${wxIcon(nightCond(w?.state || "", nightAt(p.hass)), 36)}</div>
     <div class="c">${t("Weerinfo")}</div>
     ${top ? html`<button class="owarn" style=${`--wc:${top.color}`} @click=${() => p.openPopup({ type: "weather", focus: "warn" })}><ha-icon icon="mdi:alert-outline"></ha-icon><span>${warn.map(x => x.name).join(` ${t("en")} `)}${until ? html`<em> · ${t("tot {t}", { t: untilText(until) })}</em>` : nothing}</span></button>` : nothing}
+    ${warningFailed(p, src) ? html`<button class="owarn" style="--wc:#9e9e9e" @click=${() => p.openPopup({ type: "weather", focus: "warn" })}>${t("Waarschuwingen niet beschikbaar")}</button>` : nothing}
     <div class="ofacts">${list.map(f => html`<button class=${f.hot ? "hot" : ""} @click=${() => p.openPopup({ type: "weather", focus: FOCUS[f.k] })}><small>${f.label}</small><b>${f.value}</b></button>`)}</div>
   </div>`;
 }
 
 /** the warnings at the top of the weather popup: one strip each, with its time and the DWD text; a tap opens the sensor */
 export function warnBlock(p, src) {
-  const list = warnings(st(p, src.warn)); if (!list.length) return nothing;
+  const list = warnings(st(p, src.warn)), failed = warningFailed(p, src); if (!list.length && !failed) return nothing;
   const span = x => [x.start && x.start > Date.now() ? t("vanaf {t}", { t: untilText(x.start) }) : "", x.end ? t("tot {t}", { t: untilText(x.end) }) : ""].filter(Boolean).join(" ");
-  return html`<div class="pwarns" data-sec="warn">${list.map(x => html`<button class="pwarn" style=${`--wc:${x.color}`} @click=${() => p.moreInfo(src.warn)}>
+  return html`<div class="pwarns" data-sec="warn">${failed ? html`<button class="pwarn warning-unavailable" style="--wc:#9e9e9e" @click=${() => p.moreInfo(src.warn)}><div role="status"><b>${t("Waarschuwingen niet beschikbaar")}</b><small>${t("Controleer de waarschuwingsbron")}</small></div></button>` : nothing}${list.map(x => html`<button class="pwarn" style=${`--wc:${x.color}`} @click=${() => p.moreInfo(src.warn)}>
     <ha-icon icon="mdi:alert-outline"></ha-icon><div><b>${x.name}</b>${span(x) ? html`<em> · ${span(x)}</em>` : nothing}${x.text ? html`<small>${x.text}</small>` : nothing}</div></button>`)}</div>`;
 }
 
@@ -110,7 +109,7 @@ export const outsideStyles = `
   .popup .pwarn ha-icon{--mdc-icon-size:20px;flex:none;margin-top:1px}
   .popup .pwarn b{font-size:15px;font-weight:700}
   .popup .pwarn em{font-style:normal;font-size:13px;font-weight:500;opacity:.9}
-  .popup .pwarn small{display:block;margin-top:3px;font-size:13px;font-weight:500;line-height:1.35;color:var(--fg-2)}
+  .popup .pwarn small{display:block;margin-top:3px;font-size:13px;font-weight:500;line-height:1.35;color:var(--fg-2);white-space:pre-line}
   .popup .pollen{display:grid;grid-template-columns:1fr auto auto;gap:6px 16px;font-size:14px;margin-top:8px}
   .popup .pollen span{color:var(--fg-2)}
   .popup .pollen b,.popup .pollen em{font-weight:600;font-style:normal;text-align:right}

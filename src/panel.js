@@ -68,7 +68,7 @@ class HacasaNova extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.loadConfig();
-    this._clock = setInterval(() => { this.now = clock(); }, 15000);
+    this._clock = setInterval(() => { this.now = clock(); this.requestUpdate(); }, 15000);
     this._ticker = setInterval(() => this.nextTickerLine(), 4000);
     this._onKey = e => { if (e.key === "Escape") { if (this.iconPick) { this.iconPick = null; return; } if (this.popup?.menu) { this.popup = { ...this.popup, menu: false }; return; } if (!this.popup && this.edit) { this.stopEdit(); return; } this.popup = null; this.search = ""; this.searchOpen = false; } };
     addEventListener("keydown", this._onKey);
