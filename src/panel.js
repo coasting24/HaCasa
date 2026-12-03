@@ -25,6 +25,7 @@ import { fetchEvents, fetchHistory, nextEvent, applianceState, applianceEnd, tic
 import { isHidden, pressDir, label, cardCfg, APPLIANCE_ACTIVE, applianceIcon, condHiddenBy, deviceHidden, anyIco, wxDays, wxQuip, wxSky } from "./cards.js";
 import { wxIcon, wxDefs, setWxStyle, nightAt, nightCond } from "./sky.js";
 import { renderPills, pillTemplates } from "./pills.js";
+import { migrateHeaderSensors } from "./header-sensors.js";
 import { iconPicker } from "./iconpicker.js";
 import { quickRow, watchTriggers, presetCard, selfUpdate } from "./features.js";
 import { searchBar, openFor } from "./search.js";
@@ -123,9 +124,13 @@ class HacasaNova extends LitElement {
       u = { ...mergeConfig(this.fileConfig, u || {}), importedAt: new Date().toISOString(), setupDone: true };
       try { await saveUserConfig(this.hass, u); console.info("[hacasa-nova] config.json imported into the user settings"); } catch (e) { console.warn("[hacasa-nova] could not store the imported config.json", e); }
     }
-    this.userConfig = u; this.applyConfig();
+    const migrated = migrateHeaderSensors(u);
+    if (migrated !== u) {
+      try { await saveUserConfig(this.hass, migrated); } catch (error) { console.warn("[hacasa-nova] header settings migration could not be stored", error); }
+    }
+    this.userConfig = migrated; this.applyConfig();
   }
-  applyConfig() { this.config = mergeConfig(DEFAULT_CONFIG, this.cardConfig, this.userConfig); this.subscribeTemplates(); if (this.userConfig && !this._tplMigrated) { this._tplMigrated = true; this.migrateTemplates(); } }
+  applyConfig() { this.config = migrateHeaderSensors(mergeConfig(DEFAULT_CONFIG, this.cardConfig, this.userConfig)); this.subscribeTemplates(); if (this.userConfig && !this._tplMigrated) { this._tplMigrated = true; this.migrateTemplates(); } }
   /** settings as a downloadable JSON file (the old config.json role) */
   exportSettings() {
     const blob = new Blob([JSON.stringify(this.userConfig || {}, null, 2)], { type: "application/json" });
@@ -374,7 +379,7 @@ class HacasaNova extends LitElement {
   pageCards(key) { return key === "home" ? homeCards(this, this.home) : this.roomCards(this.rooms.find(r => r.id === key)); }
   async savePage(key, cfg) {
     const pages = { ...(this.userConfig?.pages || {}) };
-    if (cfg && Object.keys(cfg).some(k => cfg[k] !== undefined && !(Array.isArray(cfg[k]) && !cfg[k].length) && !(typeof cfg[k] === "object" && !Array.isArray(cfg[k]) && cfg[k] && !Object.keys(cfg[k]).length))) pages[key] = cfg; else delete pages[key];
+    if (cfg && (cfg.headerSensors !== undefined || Object.keys(cfg).some(k => cfg[k] !== undefined && !(Array.isArray(cfg[k]) && !cfg[k].length) && !(typeof cfg[k] === "object" && !Array.isArray(cfg[k]) && cfg[k] && !Object.keys(cfg[k]).length)))) pages[key] = cfg; else delete pages[key];
     await this.saveUser({ pages }); if (this.draft) this.draft = { ...this.draft, pages: this.config.pages }; this.popup = null;
   }
   basePath() { if (this.hashMode) return ""; return "/" + (this.route?.prefix || this.panel?.url_path || location.pathname.split("/")[1]).replace(/^\/+|\/+$/g, ""); }
@@ -897,10 +902,10 @@ class HacasaNova extends LitElement {
       const i = this.tick % rows.length; rows.forEach((d, k) => d.classList.toggle("show", k === i));
     }
   }
-  renderTitle(temp, title, sub, items, extra = nothing, pageKey = "home", aside = nothing, hum = null) {
+  renderTitle(temp, title, sub, items, extra = nothing, pageKey = "home", aside = nothing, hum = null, sensors = []) {
     const i = items.length ? this.tick % items.length : 0;
     const date = new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" });
-    const eyebrow = [date, temp != null ? tw(t("{t}° binnen", { t: temp.toFixed(1) })) : "", hum != null ? t("{h}% luchtvochtigheid", { h: Math.round(hum) }) : ""].filter(Boolean);
+    const eyebrow = [date, temp != null ? tw(t("{t}° binnen", { t: temp.toFixed(1) })) : "", hum != null ? t("{h}% luchtvochtigheid", { h: Math.round(hum) }) : "", ...sensors.map(sensor => sensor.text)].filter(Boolean);
     return html`<section class=${classMap({ title: true, aside: aside !== nothing, editing: this.editing(pageKey) })} ${pressDir(this, { tap: () => {}, hold: () => canEdit(this) ? this.startEdit(pageKey) : this.openPopup({ type: "page", key: pageKey }) })}>
       <div class="tl">
         <div class="temp">${eyebrow.map((x, k) => html`${k ? html`<i class="dt"></i>` : nothing}<span>${x}</span>`)}</div>
@@ -962,7 +967,7 @@ class HacasaNova extends LitElement {
     this.classList.toggle("night", night); this.classList.toggle("nalert", night && nightAlert(this));
     const cards = editing ? editStrip(this, "home") : (c => sit ? orderBySituation(night ? c.filter(x => nightShown(cardCfg(this, x.key), x.key)) : c, sit) : c)(this.applyPage("home", homeCards(this, h))).map(c => c.tpl);
     return html`
-      ${this.renderTitle(h.temp, t(this.pageCfg("home").title || this.config.home?.greeting || "") || greeting(), "", this.tickerOn("home", items), html`${this.renderPills(h)}${quickRow(this)}`, "home", this.renderWx(h.weather), h.hum)}
+      ${this.renderTitle(h.temp, t(this.pageCfg("home").title || this.config.home?.greeting || "") || greeting(), "", this.tickerOn("home", items), html`${this.renderPills(h)}${quickRow(this)}`, "home", this.renderWx(h.weather), h.hum, h.headerSensors)}
       ${editing ? editTools(this, "home") : nothing}
       <div class="strip" @click=${this._stripTap} @pointerdown=${this._stripDown} @wheel=${this._stripWheel} @scroll=${this._stripScroll}>${this.stripRows(cards)}</div>${this.config.stripEdges === "shadow" ? this.stripFades() : nothing}${this.config.perfMode && this.config.stripEdges !== "shadow" ? html`<div class="pfade l"></div><div class="pfade r"></div>` : nothing}
       ${!cards.length ? html`<div class="empty">${t("Geen kaarten: wijs entiteiten toe aan ruimtes in Home Assistant.")}</div>` : nothing}
@@ -1051,7 +1056,7 @@ class HacasaNova extends LitElement {
     this.classList.remove("night", "nalert");   // the night look is the home page's only
     const editing = this.editing(r.id), cards = editing ? editStrip(this, r.id) : this.applyPage(r.id, this.roomCards(r)).map(c => c.tpl);
     return html`
-      ${this.renderTitle(r.temp, r.name, "", this.tickerOn(r.id, items), this.renderPills(null, r.id), r.id, nothing, r.hum)}
+      ${this.renderTitle(r.temp, r.name, "", this.tickerOn(r.id, items), this.renderPills(null, r.id), r.id, nothing, r.hum, r.headerSensors)}
       ${editing ? editTools(this, r.id) : nothing}
       <div class="strip" @click=${this._stripTap} @pointerdown=${this._stripDown} @wheel=${this._stripWheel} @scroll=${this._stripScroll}>${this.stripRows(cards)}</div>${this.config.stripEdges === "shadow" ? this.stripFades() : nothing}${this.config.perfMode && this.config.stripEdges !== "shadow" ? html`<div class="pfade l"></div><div class="pfade r"></div>` : nothing}
       ${!cards.length ? html`<div class="empty">${t("Geen apparaten in deze ruimte.")}</div>` : nothing}
