@@ -33,7 +33,7 @@ const jhItem = x => { const ep = x.type === "Episode";
     release: x.year, genres: (x.genres || []).join(", "), runtime: x.runtime_minutes, rating: x.community_rating != null && x.community_rating !== "" ? (+x.community_rating).toFixed(1) : "",
     summary: x.description, poster: ep ? x.series_poster_url || x.poster_url : x.poster_url, fanart: x.backdrop_url, trailer: x.trailer_url, deep_link: x.jellyfin_url, jid: x.id, kind: x.type, fav: !!x.is_favorite, added: x.date_added || "" }; };
 /** null without JellyHA, else a value that changes with its library ("last library update" sensor). The sensors are found by
- *  the integration, not by entity id: HA names them after area and language (sensor.arbeitszimmer_jellyha_filme) */
+ *  the integration, not by entity id: HA names them after area and language (sensor.office_jellyha_movies) */
 function jhKey(p) {
   const st = p.hass.states, ents = Object.values(p.hass.entities || {}).filter(e => e.platform === "jellyha" && st[e.entity_id]);
   if (!ents.length && !Object.keys(st).some(k => k.startsWith("sensor.jellyha_"))) return null;
@@ -356,3 +356,11 @@ export const mlibStyles = `
   .mltitle .mlfilt .mlgen .dd{opacity:.7}
   .mltitle .mlfilt .mlgen select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font:inherit}
 `;
+
+/** fork: for the diagnostics report (diag.js): which kinds of source were found and how many titles each, no names or ids */
+export function mlibDiag(p) {
+  const kind = id => id.startsWith("sensor.") ? "sensor" : id.split(":").slice(0, 2).join(":").replace(/^plex:.*/, "plex");
+  const pick = p.config.media?.sensors;
+  return { off: p.config.media?.off === true, picked: Array.isArray(pick) ? pick.length : "all",
+    sources: mediaCandidates(p).map(g => `${kind(g.id)} (${g.items.length})`).join(", ") || "none" };
+}

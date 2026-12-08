@@ -2,6 +2,7 @@
 import { mlibReady, mlibHelp } from "./medialib.js";
 import { muReady, muSpeakers, muPlaylists } from "./musiclib.js";
 import { phoReady } from "./photolib.js";
+import { diagReport } from "./diag.js";
 import { leavingPopup, coversPopup, nightDefault } from "./situation.js";
 import { t, locale, timeOpts } from "./i18n.js";
 import { html, nothing } from "lit";
@@ -504,6 +505,13 @@ export function renderPopup(p, pop) {
     }
     case "mupl": return wrap(t("Muziek"), t("Aan playlist"), pop.item ? `${pop.item.name}${pop.item.artist ? " · " + pop.item.artist : ""}` : "", muPlaylists(p, pop.item));
     case "muspk": return wrap(t("Muziek"), t("Speakers"), t("tik op een speaker om daar af te spelen; met de schakel koppel je speakers aan elkaar"), muSpeakers(p));
+    case "diag": {   // fork: the diagnostics report, made once per opening, shown so it can be read before it is shared
+      if (pop.text == null && !pop.busy) { pop.busy = true; diagReport(p).catch(e => "failed: " + (e?.message || e)).then(text => { if (p.popup === pop) p.openPopup({ ...pop, text, busy: false }); }); }
+      const copy = async () => { try { await navigator.clipboard.writeText(pop.text); p.showToast(t("Gekopieerd"), 2000, "ok"); } catch { const ta = p.renderRoot.querySelector(".diagtxt"); ta?.select(); p.showToast(t("Kopiëren lukte niet: selecteer de tekst zelf")); } };
+      return wrap(t("Diagnose"), t("Wat HaCasa ziet"), t("zonder namen, adressen of entiteiten; plak het in een issue of chatbericht als iets niet verschijnt"),
+        html`<textarea class="diagtxt" readonly style="width:100%;box-sizing:border-box;min-height:300px;font:12px/1.45 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.25);color:inherit;border:0;border-radius:12px;padding:12px;resize:vertical">${pop.text ?? t("Bezig…")}</textarea>
+          <div class="modes n2" style="margin-top:12px"><button class="on" ?disabled=${pop.text == null} @click=${copy}>${t("Kopiëren")}</button><button ?disabled=${pop.text == null} @click=${() => p.openPopup({ type: "diag" })}>${t("Opnieuw")}</button></div>`, "wide");
+    }
     case "mlhelp": return wrap(t("Mediatheek"), t("Bronnen en integraties"), t("wat herkend wordt en wat je ervoor nodig hebt; een vinkje: nu gevonden"), mlibHelp(p));
     case "confirm":
       return html`<div class="popup"><h2>${pop.title || t("Bevestigen")} ${hbtns(p, pop)}</h2><div class="big">${pop.big}</div><div class="sub confirm-text">${pop.sub || ""}</div>

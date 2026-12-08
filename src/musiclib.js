@@ -893,3 +893,18 @@ export const muStyles = `
   .murow .chev{--mdc-icon-size:18px;width:18px;height:18px;opacity:.5}
   .mutl .tm{flex:none;font-size:11px;font-variant-numeric:tabular-nums;opacity:.8;min-width:4ch}
 `;
+
+/** fork: for the diagnostics report (diag.js): what the music part sees, with no names or ids; probes the library live */
+export async function muDiag(p) {
+  const pl = muPlayers(p), ws = q => p.hass.callWS(q).catch(e => ({ __err: e }));
+  const out = { off: p.config.music?.off === true, players: pl.length, service: !!p.hass.services?.[MA]?.get_library, entrySet: !!p.config.music?.entry, queueSet: !!p.config.music?.queue };
+  const ents = await ws({ type: "config_entries/get", domain: MA }), qes = await ws({ type: "config_entries/get", domain: "mass_queue" });
+  out.ma = Array.isArray(ents) ? ents.map(e => e.state) : "?"; out.massQueue = Array.isArray(qes) ? qes.map(e => e.state) : "?";
+  let entry = p.config.music?.entry || null;
+  if (!entry && pl[0]) entry = (await ws({ type: "config/entity_registry/get", entity_id: pl[0].id }))?.config_entry_id || null;
+  out.entry = !!entry; out.views = {};
+  if (entry) for (const [k, , q] of VIEWS) out.views[k] = (await Promise.all([].concat(q).map(x =>
+    ws({ type: "call_service", domain: MA, service: "get_library", service_data: { config_entry_id: entry, ...x, limit: 50 }, return_response: true })
+      .then(r => r?.__err ? "error: " + String(r.__err?.message || r.__err?.code || r.__err) : (n => n >= 50 ? "50+" : String(n))((r?.response?.items || []).length))))).join(" + ");
+  return out;
+}

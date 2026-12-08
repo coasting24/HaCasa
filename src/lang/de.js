@@ -624,4 +624,13 @@ export default {
   "de foto en het weer op de startpagina": "Foto und Wetter auf der Startseite",
   "Situatie en gewoonten": "Situation und Gewohnheiten",
   "wat de startpagina toont volgt het moment van de dag": "was die Startseite zeigt, folgt der Tageszeit",
+  "Diagnose": "Diagnose",
+  "wat HaCasa ziet, als tekst om te delen bij een probleem": "was HaCasa sieht, als Text zum Teilen bei einem Problem",
+  "Rapport": "Bericht",
+  "Wat HaCasa ziet": "Was HaCasa sieht",
+  "zonder namen, adressen of entiteiten; plak het in een issue of chatbericht als iets niet verschijnt": "ohne Namen, Adressen oder Entitäten; füge es in ein Issue oder eine Chatnachricht ein, wenn etwas nicht erscheint",
+  "Kopiëren": "Kopieren",
+  "Opnieuw": "Neu erstellen",
+  "Gekopieerd": "Kopiert",
+  "Kopiëren lukte niet: selecteer de tekst zelf": "Kopieren ging nicht: markiere den Text selbst",
 };

@@ -388,3 +388,11 @@ export const phoStyles = `
   .idle.phidle hcn-slides.saver{position:absolute;inset:0;z-index:0;pointer-events:none}
   .idle.phidle>:not(hcn-slides){position:relative;z-index:1;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 `;
+
+/** fork: for the diagnostics report (diag.js): what the photo part sees, with no folder names, keywords or ids */
+export function phoDiag(p) {
+  const ph = p.config.photos || {}, r = roots(p);
+  const kinds = (r || []).map(x => String(x.id).replace(/^media-source:\/\//, "").split("/")[0]);
+  return { off: ph.off === true, sources: r == null ? "loading" : kinds.join(", ") || "none", folders: ph.folders?.length || (ph.folder ? 1 : 0),
+    stars: +ph.stars || 0, keyword: !!String(ph.keyword || "").trim(), meta: metaOn(p), metaCached: META.size, shown: chosen(p, 400).length, idle: !!ph.idle };
+}
