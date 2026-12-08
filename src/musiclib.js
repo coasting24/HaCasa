@@ -634,9 +634,18 @@ export function muRoom(p) {
   const views = (np && queueId(p) ? [["queue", "Wachtrij"]] : []).concat(VIEWS.filter(([k]) => k === "new" || k === s.view || !LIB.get(k)?.items || LIB.get(k).items.length || LIB.get(k).err));
   VIEWS.forEach(([k]) => { if (k !== s.view) view(p, k); });   // the others load in the background, so the bar can drop empty ones
   const runQ = q => set(p, { q: q.trim() || null, open: null, openItem: null, sel: null });
+  /* the bar: the views used most as pills (fewer on a phone), the rest in "Meer" (a select, so a phone gets its own picker);
+     a single leftover stays a pill. The search is a magnifier that opens into a field */
+  const MAIN = phone() ? ["queue", "new", "fav"] : ["queue", "new", "fav", "playlists", "artists"];
+  let main = views.filter(([k]) => MAIN.includes(k)), rest = views.filter(([k]) => !MAIN.includes(k));
+  if (rest.length === 1) { main = views; rest = []; }
+  const onV = k => !s.q && (!openItem || openItem.type === "queue") && vk === k, pickV = k => set(p, { view: k, q: null, open: null, openItem: null, sel: null });
   const filters = html`<div class="mlfilt" @click=${stop}>
-    <div class="seg pseg">${views.map(([k, l]) => html`<button class=${!s.q && (!openItem || openItem.type === "queue") && vk === k ? "on" : ""} @click=${() => set(p, { view: k, q: null, open: null, openItem: null, sel: null })}>${t(l)}</button>`)}</div>
-    <label class=${classMap({ musrch: true, on: !!s.q })}><ha-icon icon="mdi:magnify"></ha-icon>
+    <div class="seg pseg">${main.map(([k, l]) => html`<button class=${onV(k) ? "on" : ""} @click=${() => pickV(k)}>${t(l)}</button>`)}</div>
+    ${rest.length ? (() => { const cur = rest.find(([k]) => onV(k));
+      return html`<label class=${classMap({ mlgen: true, mumore: true, on: !!cur })}><span>${cur ? t(cur[1]) : t("Meer")}</span><ha-icon class="dd" icon="mdi:chevron-down"></ha-icon>
+      <select @change=${e => { if (e.target.value) pickV(e.target.value); }}><option value="" ?selected=${!cur} disabled>${t("Meer")}</option>${rest.map(([k, l]) => html`<option value=${k} ?selected=${cur?.[0] === k}>${t(l)}</option>`)}</select></label>`; })() : nothing}
+    <label class=${classMap({ musrch: true, on: !!s.q })} title=${t("Zoeken")}><ha-icon icon="mdi:magnify"></ha-icon>
       <input type="search" placeholder=${t("Zoeken")} .value=${s.q || ""} @keydown=${ev => { ev.stopPropagation(); if (ev.key === "Enter") runQ(ev.target.value); }} @change=${ev => runQ(ev.target.value)}></label>
   </div>`;
   const where = s.q ? t("Zoeken: {q}", { q: s.q }) : t(vk === "queue" ? "Wachtrij" : VIEWS.find(v => v[0] === vk)?.[1] || "Nieuw");
@@ -751,7 +760,11 @@ export const muStyles = `
   .mltitle .musrch.on{background:rgba(255,255,255,.9);color:#1d1d1f}
   .mltitle .muempty{margin-top:14px;color:var(--fg-2)}
   .mltitle .musrch ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
-  .mltitle .musrch input{all:unset;width:110px;font-size:13px;color:inherit}
+  .mltitle .musrch input{all:unset;width:0;font-size:13px;color:inherit;transition:width .2s}
+  .mltitle .musrch{padding:0 12px;cursor:text} .mltitle .musrch:focus-within input,.mltitle .musrch.on input{width:130px}
+  .mltitle .mlfilt .mumore{font-size:11px;flex:none}
+  .mltitle.mutitle .mlfilt{flex-wrap:nowrap} .mltitle.mutitle .mlfilt .musrch{flex:none}   /* one row: the pills scroll sideways when the search opens on a narrow screen */
+  .mltitle.mutitle .mlfilt .seg{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none} .mltitle.mutitle .mlfilt .seg::-webkit-scrollbar{display:none}
   .mltitle .musrch input::placeholder{color:inherit;opacity:.7}
   /* the player on the left */
   .mutitle h1.muq{cursor:pointer}
