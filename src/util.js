@@ -8,6 +8,10 @@ export const ICON_NAMES = Object.keys(ICONS);
 export const SUFFIX = typeof __SUFFIX__ === "string" ? __SUFFIX__ : "";
 export const TAG = "hacasa-nova" + SUFFIX;                    // custom element name of the panel
 export const VERSION = typeof __VERSION__ === "string" ? __VERSION__ : "dev";
+// fork: when and from which commit this file was built ("" when unknown)
+export const BUILT = typeof __BUILT__ === "string" ? __BUILT__ : "";
+export const COMMIT = typeof __COMMIT__ === "string" ? __COMMIT__ : "";
+export const buildLabel = () => { const d = BUILT ? new Date(BUILT) : null; return d && !isNaN(d) ? `${d.toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" })} ${d.toLocaleTimeString(locale(), timeOpts({ hour: "2-digit", minute: "2-digit" }))}${COMMIT ? ` (${COMMIT})` : ""}` : ""; };
 
 export const slug = s => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");

@@ -1,7 +1,7 @@
 // Quick actions, doorbell/motion camera pop-up, pending updates and per-room light presets.
 import { t, locale } from "./i18n.js";
 import { html, nothing } from "lit";
-import { SUFFIX, VERSION, domain, isOn, unavailable } from "./util.js";
+import { SUFFIX, VERSION, BUILT, domain, isOn, unavailable } from "./util.js";
 import { pressDir, anyIco } from "./cards.js";
 
 /* ---------- quick actions (home view) ---------- */
@@ -175,10 +175,31 @@ export function selfUpdate(p) {
   const ent = Object.values(hass.states).find(s => s.entity_id.startsWith("update.") && (s.entity_id === "update.hacasa_nova_update" || String(s.attributes.release_url || "").includes(REPO)));
   if (ent) return ent.state === "on" && ent.attributes.skipped_version !== ent.attributes.latest_version
     ? { to: ent.attributes.latest_version, from: ent.attributes.installed_version, open: () => p.moreInfo(ent.entity_id) } : null;
+  if (SUFFIX === "-fork") return forkUpdate(p);
   if (SUFFIX) return null;
   checkGithub(p);
   const g = p.ghLatest;
   return g?.tag && newer(g.tag, VERSION) ? { to: g.tag, from: VERSION, open: () => window.open(g.url, "_blank", "noopener") } : null;
+}
+/* fork: the fork's release keeps its tag and only gets a new file, so its build is compared by time: the newest fork-*
+   release's hacasa-nova-fork.js, uploaded more than half an hour after this file was built, counts as an update */
+const FORK_REPO = "coasting24/HaCasa", FKEY = "hacasa-nova:fork-release";
+let fkBusy = false;
+function forkUpdate(p) {
+  if (p.fkLatest === undefined && !fkBusy) {
+    fkBusy = true;
+    let cached = null; try { cached = JSON.parse(localStorage.getItem(FKEY) || "null"); } catch {}
+    if (cached && Date.now() - cached.at < 6 * 3600e3) queueMicrotask(() => { p.fkLatest = cached; fkBusy = false; p.requestUpdate?.(); });
+    else fetch(`https://api.github.com/repos/${FORK_REPO}/releases?per_page=10`).then(r => (r.ok ? r.json() : null))
+      .then(list => { const rel = (list || []).find(r => String(r.tag_name).startsWith("fork-") && (r.assets || []).some(a => a.name === "hacasa-nova-fork.js"));
+        const asset = rel?.assets.find(a => a.name === "hacasa-nova-fork.js");
+        const v = { uploaded: asset?.updated_at || null, url: rel?.html_url || `https://github.com/${FORK_REPO}/releases`, at: Date.now() };
+        try { localStorage.setItem(FKEY, JSON.stringify(v)); } catch {} p.fkLatest = v; })
+      .catch(() => { p.fkLatest = null; }).finally(() => { fkBusy = false; p.requestUpdate?.(); });
+  }
+  const f = p.fkLatest, up = Date.parse(f?.uploaded || ""), built = Date.parse(BUILT);
+  return up && built && up - built > 30 * 60000
+    ? { to: `${VERSION} · ${new Date(up).toLocaleDateString(locale(), { day: "numeric", month: "short" })}`, from: VERSION, open: () => window.open(f.url, "_blank", "noopener") } : null;
 }
 let ghBusy = false;
 function checkGithub(p) {

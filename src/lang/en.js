@@ -676,4 +676,9 @@ export default {
   "Opnieuw": "Run again",
   "Gekopieerd": "Copied",
   "Kopiëren lukte niet: selecteer de tekst zelf": "Copying did not work: select the text yourself",
+  "build": "build",
+  "gebouwd op": "built on",
+  "Beluisterd": "Played",
+  "nog {n} min": "{n} min left",
+  "Nieuwste aflevering": "Latest episode",
 };

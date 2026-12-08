@@ -12,6 +12,7 @@
 import * as esbuild from "esbuild";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { execSync } from "node:child_process";
 
 const watch = process.argv.includes("--watch");
 const variant = process.argv.includes("--dev") ? "dev" : process.argv.includes("--fork") ? "fork" : "";   // a variant runs next to the HACS install
@@ -19,6 +20,10 @@ const dev = !!variant;
 const local = watch || process.argv.includes("--local");
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const version = pkg.version + (variant ? `-${variant}` : "");
+// the build's time and commit, shown in the settings and the diagnostics so a build can be told apart from the one before
+// (the fork's release keeps one tag and replaces its file); the fork also compares it with its release to offer an update
+const builtAt = new Date().toISOString();
+let commit = ""; try { commit = execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch {}
 const outdir = variant ? `dist-${variant}` : local ? "dev/build" : "dist";
 const name = variant ? `hacasa-nova-${variant}` : "hacasa-nova";
 mkdirSync(outdir, { recursive: true });
@@ -93,7 +98,7 @@ const stamp = {
     build.onEnd(result => {
       if (result.errors.length) return;
       const v = Date.now().toString(36);
-      writeFileSync(`${outdir}/version.json`, JSON.stringify({ v, version, built: new Date().toISOString() }));
+      writeFileSync(`${outdir}/version.json`, JSON.stringify({ v, version, built: builtAt, commit }));
       if (outdir === "dist") copyFileSync(`dist/${name}.js`, `dev/build/${name}.js`);
       console.log(`[hacasa-nova] built ${version} v=${v}`);
     });
@@ -102,7 +107,7 @@ const stamp = {
 
 const ctx = await esbuild.context({
   entryPoints: ["src/panel.js"],
-  define: { __VERSION__: JSON.stringify(version), __SUFFIX__: JSON.stringify(variant ? `-${variant}` : "") },
+  define: { __VERSION__: JSON.stringify(version), __SUFFIX__: JSON.stringify(variant ? `-${variant}` : ""), __BUILT__: JSON.stringify(builtAt), __COMMIT__: JSON.stringify(commit) },
   bundle: true,
   format: "esm",
   target: "es2020",

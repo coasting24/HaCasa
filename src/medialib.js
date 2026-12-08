@@ -223,8 +223,21 @@ const keyOf = x => x.jid || x.pid || `${x.title}|${x.release || ""}`;
 // "new": added in the last NEW_DAYS days where the source says when (JellyHA), else what the source itself lists as new
 // (the Plex "Recently added" hub, a sensor's list)
 const NEW_DAYS = 30, isNew = x => x.added ? Date.now() - Date.parse(x.added) < NEW_DAYS * 864e5 : !!x.recent;
-const passes = (f, e) => { const v = f.view || "all";
-  return (v === "all" || (v === "new" && isNew(e.x)) || (v === "unseen" && e.x.played === false) || (v === "fav" && e.x.fav) || v === `src:${e.gi}`) && (!f.genre || genresOf(e.x).includes(f.genre)); };
+// f.q: the search, words that must all be in the title (or the series, year, genres), any order
+const hay = x => [x.title, x.series, x.release, x.genres, x.number].filter(Boolean).join(" ").toLowerCase();
+const passes = (f, e) => { const v = f.view || "all", q = String(f.q || "").trim().toLowerCase();
+  return (v === "all" || (v === "new" && isNew(e.x)) || (v === "unseen" && e.x.played === false) || (v === "fav" && e.x.fav) || v === `src:${e.gi}`) && (!f.genre || genresOf(e.x).includes(f.genre))
+    && (!q || q.split(/\s+/).every(w => hay(e.x).includes(w))); };
+/* fork: how many of the main views fit in the pill (like the music bar): one fewer while it overflows, again from the start
+   when the width changes */
+function fitBar(p, n) {
+  p.updateComplete.then(() => {
+    const seg = p.renderRoot.querySelector(".mltitle .mlfilt .seg.pseg.mlseg"); if (!seg) return;
+    const w = seg.parentElement.clientWidth;
+    if (p._mlFitW !== w) { p._mlFitW = w; if (p._mlFit != null) { p._mlFit = null; p.requestUpdate(); return; } }
+    if (seg.scrollWidth > seg.clientWidth + 1 && n > 1) { p._mlFit = n - 1; p.requestUpdate(); }
+  });
+}
 function mlibSel(p) {
   const src = pageSources(p); if (!src.length) return null;
   const f = p._mlFilt || {}, all = src.flatMap((g, gi) => g.items.map((x, ii) => ({ gi, ii, x }))), list = all.filter(e => passes(f, e));
@@ -262,12 +275,28 @@ export function mlibRoom(p) {
   const views = [["all", t("Alle titels")], ...(all.some(e => isNew(e.x)) ? [["new", t("Nieuw")]] : []), ...(all.some(e => e.x.played === false) ? [["unseen", t("Ongezien")]] : []),
     ...(all.some(e => e.x.fav) ? [["fav", t("Favorieten")]] : []), ...(src.length > 1 ? src.map((g, i) => [`src:${i}`, shortName(src, g)]) : [])];
   const view = f.view || "all";
-  const filters = views.length > 1 || genres.length ? html`<div class="mlfilt" @click=${stop}>
-    <ha-icon class="fi" icon="mdi:filter-variant"></ha-icon>
-    ${views.length > 1 ? html`<div class="seg pseg">${views.map(([k, l]) => html`<button class=${view === k ? "on" : ""} @click=${() => setF("view", k)}>${l}</button>`)}</div>` : nothing}
+  /* the bar, built like the music bar and the room bar: one pill with the main views (fewer on a phone), "+N" for the sources
+     (a select; a source picked from it joins the pill), a divider and the magnifier; the search opens in the pill itself and
+     filters while typing. The genre stays a pill of its own beside it */
+  const MAIN = matchMedia("(max-width:900px)").matches ? ["all", "new", "unseen"] : ["all", "new", "unseen", "fav"];
+  const fit = p._mlFit ?? MAIN.length, keep = MAIN.filter(k => views.some(v => v[0] === k)).slice(0, fit);
+  let main = views.filter(([k]) => keep.includes(k) || k === view), rest = views.filter(v => !main.includes(v));
+  if (rest.length === 1 && fit >= MAIN.length) { main = views; rest = []; }
+  fitBar(p, keep.length);
+  const pickV = k => { p._mlFit = null; setF("view", k); };
+  const closeS = () => { p._mlSrch = false; if (f.q) setF("q", null); else p.requestUpdate(); };
+  const openS = () => { p._mlSrch = true; p.requestUpdate(); p.updateComplete.then(() => p.renderRoot.querySelector(".mltitle .musb input")?.focus()); };
+  const filters = html`<div class="mlfilt" @click=${stop}>
+    ${p._mlSrch || f.q ? html`<div class="seg pseg musb"><ha-icon icon="mdi:magnify"></ha-icon>
+      <input type="search" placeholder=${t("Zoeken")} .value=${f.q || ""} @keydown=${ev => { ev.stopPropagation(); if (ev.key === "Escape") closeS(); }} @input=${ev => setF("q", ev.target.value || null)}>
+      <button class="x" title=${t("Sluiten")} @click=${closeS}><ha-icon icon="mdi:close"></ha-icon></button></div>`
+    : html`<div class="seg pseg mlseg">${main.map(([k, l]) => html`<button class=${view === k ? "on" : ""} @click=${() => pickV(k)}>${l}</button>`)}
+      ${rest.length ? html`<label class="muovf" title=${rest.map(([, l]) => l).join(", ")}><b>+${rest.length}</b><ha-icon icon="mdi:chevron-down"></ha-icon>
+        <select @change=${e => { if (e.target.value) pickV(e.target.value); }}><option value="" selected disabled>${t("Meer")}</option>${rest.map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select></label>` : nothing}
+      <span class="sep"></span><button class="mulupe" title=${t("Zoeken")} @click=${openS}><ha-icon icon="mdi:magnify"></ha-icon></button></div>`}
     ${genres.length ? html`<label class=${classMap({ mlgen: true, on: !!f.genre })}><ha-icon icon="mdi:tag-outline"></ha-icon><span>${f.genre || t("Genre")}</span><ha-icon class="dd" icon="mdi:chevron-down"></ha-icon>
       <select @change=${e => setF("genre", e.target.value || null)}><option value="" ?selected=${!f.genre}>${t("Alle genres")}</option>${genres.map(g => html`<option value=${g} ?selected=${g === f.genre}>${g} (${gcount.get(g) || 0})</option>`)}</select></label>` : nothing}
-  </div>` : nothing;
+  </div>`;
   if (!x) return { title: html`<section class="title mltitle"><div class="tl"><div class="temp"><span>${t("Mediatheek")}</span></div><h1>${t("Mediatheek")}</h1><div class="sub">${t("Geen titels voor dit filter")}</div>${filters}</div></section>`, cards: [] };
   const r = rating(x), more = !!p._mlMore, sum = x.summary || x.overview || x.description, len = String(x.title).length;
   const title = html`<section class="title mltitle"><div class="tl">

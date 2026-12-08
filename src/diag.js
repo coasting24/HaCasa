@@ -1,7 +1,7 @@
 // fork: the diagnostics report (Settings → General → Diagnostics): what HaCasa sees, as plain text to paste into an issue or a
 // chat when something does not show up. Meant to be shared in public, so it holds no names, addresses, entity ids, config
 // entry ids, folder names or keywords: only versions, counts, yes/no and the kinds of source; error texts are scrubbed.
-import { VERSION, SUFFIX } from "./util.js";
+import { VERSION, SUFFIX, BUILT, COMMIT } from "./util.js";
 import { muDiag } from "./musiclib.js";
 import { phoDiag } from "./photolib.js";
 import { mlibDiag } from "./medialib.js";
@@ -21,7 +21,7 @@ export async function diagReport(p) {
   const c = p.config || {}, comp = new Set(p.hass?.config?.components || []);
   const has = ["music_assistant", "mass_queue", "jellyha", "jellyfin", "plex", "immich", "synology_dsm", "google_photos", "media_source"].filter(d => comp.has(d));
   const L = [];
-  L.push("HaCasa Nova diagnostics", `version: ${VERSION}${SUFFIX && !VERSION.endsWith(SUFFIX) ? SUFFIX : ""}`, `Home Assistant: ${p.hass?.config?.version || "?"}`,
+  L.push("HaCasa Nova diagnostics", `version: ${VERSION}${SUFFIX && !VERSION.endsWith(SUFFIX) ? SUFFIX : ""}`, `build: ${BUILT || "?"}${COMMIT ? " " + COMMIT : ""}`, `Home Assistant: ${p.hass?.config?.version || "?"}`,
     `language: ${c.language || "auto"} / HA ${p.hass?.locale?.language || p.hass?.language || "?"}`, `device: ${os()}, ${innerWidth}×${innerHeight}, dpr ${devicePixelRatio}`,
     `admin: ${yn(p.hass?.user?.is_admin)}`, `navigation: ${c.navMode || "rooms"}, rooms shown: ${p.rooms?.length ?? "?"}`,
     `integrations: ${has.join(", ") || "none of the media ones"}`, `settings keys: ${Object.keys(c).sort().join(", ")}`, "");

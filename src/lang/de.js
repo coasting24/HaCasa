@@ -633,4 +633,9 @@ export default {
   "Opnieuw": "Neu erstellen",
   "Gekopieerd": "Kopiert",
   "Kopiëren lukte niet: selecteer de tekst zelf": "Kopieren ging nicht: markiere den Text selbst",
+  "build": "Build",
+  "gebouwd op": "erstellt am",
+  "Beluisterd": "Gehört",
+  "nog {n} min": "noch {n} Min.",
+  "Nieuwste aflevering": "Neueste Folge",
 };

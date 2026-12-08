@@ -274,17 +274,23 @@ function fitBar(p, n) {
 /* a podcast's episodes: Home Assistant's media browser does not open podcasts, so they come from Music Assistant through
    mass_queue (newest first, the 80 newest); without mass_queue a podcast only plays */
 const imgOf = k => (k.metadata?.images || []).map(g => g.path).find(u => /^https:\/\//.test(u || "")) || "";
-function podEpisodes(p, x) {
+/* a podcast's episodes, newest first, with what Music Assistant knows about listening: fully played, or where it stopped */
+function loadEps(p, x) {
   let c = OPEN.get(x.uri);
-  if (!c) {
-    if (!queueId(p)) return QE.tried || p.config.music?.queue ? [] : null;
-    c = { items: null }; OPEN.set(x.uri, c);
-    const m = String(x.uri).match(/^([^:]+):\/\/podcast\/(.+)$/) || [];
-    cmd(p, "music/podcasts/podcast_episodes", { item_id: m[2], provider_instance_id_or_domain: m[1] })
-      .then(r => { c.items = (r || []).slice(0, 80).map(k => ({ uri: k.uri, type: "track", ep: true, name: k.name || "", artist: x.name, img: okImg(imgOf(k)) || x.img, dur: +k.duration || 0,
-        pos: k.metadata?.release_date ? new Date(k.metadata.release_date).toLocaleDateString(locale(), { day: "numeric", month: "short" }) : "", play: true })).filter(y => y.uri); })
-      .catch(() => { c.items = []; }).finally(() => p.requestUpdate());
-  }
+  if (c?.load) return c.load;
+  c = c || { items: null }; OPEN.set(x.uri, c);
+  const m = String(x.uri).match(/^([^:]+):\/\/podcast\/(.+)$/) || [];
+  c.load = cmd(p, "music/podcasts/podcast_episodes", { item_id: m[2], provider_instance_id_or_domain: m[1] })
+    .then(r => { c.items = (r || []).slice(0, 80).map(k => { const dur = +k.duration || 0, res = (+k.resume_position_ms || 0) / 1000;
+      return { uri: k.uri, type: "track", ep: true, name: k.name || "", artist: x.name, img: okImg(imgOf(k)) || x.img, dur, done: k.fully_played === true,
+        left: !k.fully_played && res > 30 && dur > res ? dur - res : 0,
+        pos: k.metadata?.release_date ? new Date(k.metadata.release_date).toLocaleDateString(locale(), { day: "numeric", month: "short" }) : "", play: true }; }).filter(y => y.uri); })
+    .catch(() => { c.items = []; }).finally(() => p.requestUpdate()).then(() => c.items);
+  return c.load;
+}
+function podEpisodes(p, x) {
+  const c = OPEN.get(x.uri);
+  if (!c) { if (!queueId(p)) return QE.tried || p.config.music?.queue ? [] : null; loadEps(p, x); return null; }
   return c.items;
 }
 
@@ -300,6 +306,8 @@ const groupOf = (p, id) => { const lead = leaderOf(p, id), m = p.hass.states[lea
 /* a podcast episode goes without a media type (play_media has none for it): Music Assistant finds it from the uri */
 function play(p, x, enqueue = "play") {
   const pl = target(p); if (!pl || !x?.uri) return;
+  // a podcast plays its newest episode not yet heard (Music Assistant goes on where it stopped), not the whole feed
+  if (x.type === "podcast" && enqueue === "play" && queueId(p) && !x.whole) { loadEps(p, x).then(eps => { const y = (eps || []).find(e => !e.done) || eps?.[0]; play(p, y || { ...x, whole: true }); }); return; }
   if (x.qid && enqueue === "play") { p.call("mass_queue", "play_queue_item", { entity: leaderOf(p, pl.id), queue_item_id: x.qid }).catch(() => {}); return; }
   const done = p.call(MA, "play_media", { entity_id: leaderOf(p, pl.id), media_id: x.uri, ...(x.ep ? {} : { media_type: x.type }), enqueue });
   if (enqueue === "play" && phone()) set(p, { view: "queue", q: null, open: null, openItem: null, sel: null });   // a phone has no room for both: once it plays, the queue (the one playing first) instead of the covers
@@ -500,7 +508,7 @@ const thumb = (y, cls = "") => y.img && !BAD.has(y.img) ? html`<i class=${`th ${
 /** the queue buttons for an item: play next / at the end, to a playlist, out of an own playlist (icon buttons) */
 function itemActs(p, y, { list = null, withPlay = false } = {}) {
   const b = (icon, tip, go) => html`<button title=${tip} @click=${ev => { ev.stopPropagation(); go(); }}><ha-icon icon=${icon}></ha-icon></button>`;
-  return html`${withPlay ? html`<button class="go" @click=${ev => { ev.stopPropagation(); play(p, y); }}><ha-icon icon="mdi:play"></ha-icon><span>${t("Afspelen")}</span></button>` : nothing}
+  return html`${withPlay ? html`<button class="go" @click=${ev => { ev.stopPropagation(); play(p, y); }}><ha-icon icon="mdi:play"></ha-icon><span>${y.type === "podcast" && queueId(p) ? t("Nieuwste aflevering") : t("Afspelen")}</span></button>` : nothing}
     ${y.type !== "radio" ? html`${b("mdi:playlist-play", t("Als volgende"), () => play(p, y, "next"))}${b("mdi:playlist-plus", t("In de wachtrij"), () => play(p, y, "add"))}` : nothing}
     ${queueId(p) && ["track", "album"].includes(y.type) ? b("mdi:music-note-plus", t("Aan playlist"), () => p.openPopup({ type: "mupl", item: y })) : nothing}
     ${list && y.pos && isEditable(p, list.uri) ? b("mdi:playlist-remove", t("Uit playlist"), () => removeFrom(p, list, y)) : nothing}`;
@@ -562,10 +570,10 @@ function detail(p, { list, openItem, sel, np }) {
     ${rows?.length ? html`<div class="murows">${rows.map((y, k) => { const now = isNow(np, y), on = opened && sel && y.uri === sel.uri && y.uri !== head.uri && (head.type !== "queue" || st(p).sel === y.uri);
       if (y.type !== "track") return html`<div class=${classMap({ murow: true, alb: true, now })} @click=${() => pickRow(y)}>${thumb(y)}<span class="nm"><b>${y.name}</b>${y.artist && y.artist !== head.name ? html`<small>${y.artist}</small>` : nothing}</span><ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></div>`;
       const pic = head.type === "queue" || head.type === "playlist";   // tracks from different albums: each with its cover, like Pulse's queue
-      return html`<div class=${classMap({ murow: true, on, now, pic })} @click=${() => pickRow(y)}>
+      return html`<div class=${classMap({ murow: true, on, now, pic, heard: !!y.done })} @click=${() => pickRow(y)}>
         <button class="pl" title=${t("Afspelen")} @click=${ev => { stop(ev); play(p, y); }}>${pic ? html`${thumb(y)}<ha-icon class="ov" icon=${now ? (np.playing ? "mdi:volume-high" : "mdi:pause") : "mdi:play"}></ha-icon>`
           : now ? html`<ha-icon icon=${np.playing ? "mdi:volume-high" : "mdi:pause"}></ha-icon>` : html`<span>${y.pos || k + 1}</span><ha-icon icon="mdi:play"></ha-icon>`}</button>
-        <span class="nm"><b>${y.name}</b>${y.artist && y.artist !== head.artist ? html`<small>${y.artist}</small>` : nothing}</span>
+        <span class="nm"><b>${y.name}</b>${y.ep ? (y.done || y.left ? html`<small class="eps">${y.done ? t("Beluisterd") : t("nog {n} min", { n: Math.max(1, Math.round(y.left / 60)) })}</small>` : nothing) : y.artist && y.artist !== head.artist ? html`<small>${y.artist}</small>` : nothing}</span>
         <span class="du">${y.dur ? mmss(y.dur) : ""}</span>
       </div>${on ? html`<div class="racts">${head.type === "queue" ? queueActs(p, y, now) : itemActs(p, y, { list: head.type === "playlist" ? head : null })}</div>` : nothing}`; })}</div>` : nothing}
   </aside>`;
@@ -733,7 +741,7 @@ export const muStyles = `
   .musr .ln ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
   .musr input[type=range]{grid-column:1 / -1;width:100%;accent-color:#fff;margin:2px 0 0 26px;width:calc(100% - 26px)}
   .murow{position:relative;display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:44px;padding:0 8px 0 4px;border-radius:10px;cursor:pointer;color:var(--fg-2)}
-  .murow:hover{background:rgba(255,255,255,.06)} .murow.on{background:rgba(255,255,255,.14);color:#fff} .murow.now{color:#fff;background:rgba(255,255,255,.1)} .murow.now .nm b{font-weight:700}
+  .murow:hover{background:rgba(255,255,255,.06)} .murow.on{background:rgba(255,255,255,.14);color:#fff} .murow.now{color:#fff;background:rgba(255,255,255,.1)} .murow.now .nm b{font-weight:700} .murow.heard .nm b{opacity:.5}
   .murow .pl{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;font-size:12px;font-variant-numeric:tabular-nums;opacity:.8}
   .murow .pl ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
   .murow .pl>ha-icon[icon="mdi:play"]{display:none} .murow:hover .pl>span{display:none} .murow:hover .pl>ha-icon{display:block}
