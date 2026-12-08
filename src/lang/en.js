@@ -647,4 +647,7 @@ export default {
   "Podcast": "Podcast",
   "Luisterboek": "Audiobook",
   "Music Assistant gaf een fout: {e}": "Music Assistant returned an error: {e}",
+  "mediatheek, muziek, foto's": "library, music, photos",
+  "Geen mediaserver, Music Assistant of fotobron gevonden": "No media server, Music Assistant or photo source found",
+  "Deze kaart is nog niet ingesteld: zie Instellingen → Media": "This card is not set up yet: see Settings → Media",
 };

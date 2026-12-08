@@ -7,6 +7,9 @@ import { classMap } from "lit/directives/class-map.js";
 import { t, locale } from "./i18n.js";
 import { domain, num, unavailable, icon } from "./util.js";
 import { cardFor, homeCards, findCard, anyIco } from "./cards.js";
+import { muReady } from "./musiclib.js";
+import { mlibReady } from "./medialib.js";
+import { phoReady } from "./photolib.js";
 import { GRAPH_HOURS } from "./graph.js";
 import { iconInput } from "./iconpicker.js";
 import { options, entityIds, numericIds, serviceNames } from "./lists.js";
@@ -205,6 +208,8 @@ export function addPopup(p, pop) {
     if (have.has(k)) { p.showToast(t("Deze kaart staat al op deze pagina")); return; }
     const exists = isHome ? homeCards(p, p.home, true).some(c => c.key === k) : (p.roomCards(room, true).some(c => c.key === k) || !!findCard(p, k, key));
     if (!exists && ["ev", "garden"].includes(k)) { p.popup = null; setTimeout(() => p.openCardForm(k), 50); return; }   // set up right here; the card appears once its entities are chosen
+    const lib = { musiclib: muReady, medialib: mlibReady, photolib: phoReady }[k];   // fork: the library cards; theirs are set up under Media, and one still loading (or empty for now) can be placed already
+    if (!exists && lib) { if (lib(p)) { await addKey(p, key, k); return; } p.showToast(t("Deze kaart is nog niet ingesteld: zie Instellingen → Media")); return; }
     if (!exists) { p.showToast(t("Deze kaart is nog niet ingesteld: zie Instellingen → Startpagina")); return; }
     await addKey(p, key, k);
   };

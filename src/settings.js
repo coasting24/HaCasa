@@ -62,7 +62,7 @@ export function mergeConfig(...layers) {
 /** settings that only this fork has (not in the original HaCasa): their label gets a small "Fork" tag (in settings and
     setting forms only, never on the cards themselves), so it is clear what
     differs from Damian's version. Dutch keys, compared after translation; keep in step when a setting is added or upstreamed */
-const FORK_ONLY = ["Agenda in de meldingen", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Prestatiemodus", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen"];
+const FORK_ONLY = ["Agenda in de meldingen", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Prestatiemodus", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen", "Media"];
 /** fork settings already offered to the original as a pull request (still open): the label also gets a "PR #n" tag that
     links to it; drop an entry once the PR is merged or closed */
 const UPSTREAM_PR = { "Foto met licht aan": 257, "Effecten": 257, "Prestatiemodus": 275 };
@@ -128,6 +128,7 @@ export const TABS = () => [
   { id: "standaard", label: t("Kaartstandaarden"), sub: t("tikken, vasthouden, onderaan per soort kaart"), icon: "mdi:card-bulleted-settings-outline" },
   { id: "kamers", label: t("Kamers"), sub: t("welke en in welke volgorde"), icon: "mdi:floor-plan" },
   { id: "startpagina", label: t("Startpagina"), sub: t("sensoren, weer, scènes, media"), icon: "mdi:home-outline" },
+  { id: "media", label: t("Media"), sub: t("mediatheek, muziek, foto's"), icon: "mdi:multimedia", fork: true },   // fork: the pages of their own (Mediatheek, Muziek, Foto's)
   { id: "acties", label: t("Snelle acties"), sub: t("knoppen onder de begroeting"), icon: "mdi:flash-outline" },
   { id: "meldingen", label: t("Bewegen & deurbel"), sub: t("bewegingsbalk, camera-popup"), icon: "mdi:motion-sensor" },
   { id: "agenda", label: t("Agenda & afval"), sub: t("kalenders en ophaaldagen"), icon: "mdi:calendar-blank-outline" },
@@ -240,11 +241,7 @@ export function renderSettings(p) {
       ${rest.map(a => html`<li><span>${a.name}</span><button title=${t("Tonen")} @click=${() => setRooms([...selected, a])}>+</button></li>`)}
     </ul>`),
 
-    startpagina: html`
-      ${sec(t("Kop"), "", html`
-        ${field(t("Temperatuur"), select(hass, "sensor", d.home?.temperature, v => setHome("temperature", v), { none: true, empty: t("gemiddelde van de kamers"), filter: s => s.attributes.device_class === "temperature" }))}
-        ${field(t("Luchtvochtigheid"), select(hass, "sensor", d.home?.humidity, v => setHome("humidity", v), { none: true, empty: t("gemiddelde van de kamers"), filter: s => s.attributes.device_class === "humidity" }))}
-        ${headerSensorFields(p, d.home?.headerSensors, sensors => setHome("headerSensors", sensors))}`)}
+    media: html`
       ${(() => { const cands = mediaCandidates(p).map(g => ({ entity_id: g.id, attributes: { friendly_name: g.name } })), md = d.media || {}, setMd = (k, v) => set("media", { ...md, [k]: v });
         return sec(t("Mediatheek"), t("films en series van je mediaserver: kaart op de startpagina, eigen pagina met filters, afspelen op je apparaten"), html`
         ${field(t("Tonen"), check(md.off !== true, v => setMd("off", v ? undefined : true)))}
@@ -267,6 +264,13 @@ export function renderSettings(p) {
         ${field(t("Fotogegevens lezen"), check(ph.meta !== false, v => setPh("meta", v ? undefined : false)), t("datum, camera, plaats, trefwoorden en sterren uit EXIF, XMP en IPTC, om op te filteren; leest het begin van elke foto (128 KB) en onthoudt het in deze browser"))}
         ${field(t("Wisseltijd"), html`<input type="number" min="3" max="120" .value=${String(ph.interval || 8)} @change=${e => setPh("interval", +e.target.value && +e.target.value !== 8 ? Math.max(3, +e.target.value) : undefined)}>`, t("seconden per foto in de diavoorstelling"))}
         ${field(t("In de slaapstand"), check(!!ph.idle, v => setPh("idle", v || undefined)), (d.idleMinutes ?? 0) > 0 ? t("de diavoorstelling vult het slaapscherm, met een kleine klok; tik om te stoppen") : t("zet eerst ‘Slaapstand na’ bij Algemeen op een aantal minuten"))}`); })() : nothing}
+      ${!mediaCandidates(p).length && !muPlayers(p).length && !phoReady(p) && d.photos?.off !== true ? html`<section class="pcard"><small>${t("Geen mediaserver, Music Assistant of fotobron gevonden")}</small></section>` : nothing}`,
+
+    startpagina: html`
+      ${sec(t("Kop"), "", html`
+        ${field(t("Temperatuur"), select(hass, "sensor", d.home?.temperature, v => setHome("temperature", v), { none: true, empty: t("gemiddelde van de kamers"), filter: s => s.attributes.device_class === "temperature" }))}
+        ${field(t("Luchtvochtigheid"), select(hass, "sensor", d.home?.humidity, v => setHome("humidity", v), { none: true, empty: t("gemiddelde van de kamers"), filter: s => s.attributes.device_class === "humidity" }))}
+        ${headerSensorFields(p, d.home?.headerSensors, sensors => setHome("headerSensors", sensors))}`)}
       ${sec(t("Zwevende mediaspeler"), t("op telefoons een nu-speelt-balk boven de navigatie; tik erop voor de bediening"), html`
         ${field(t("Tonen"), check(!!d.home?.nowPlaying?.on, v => setNp("on", v || undefined)))}
         ${field(t("Speler"), select(hass, "media_player", d.home?.nowPlaying?.player, v => setNp("player", v || undefined), { empty: t("de speler die nu speelt") }))}
@@ -342,7 +346,7 @@ export function renderSettings(p) {
         <button @click=${() => { if (!dirty || confirm(t("Wijzigingen niet opgeslagen. Toch sluiten?"))) p.go(null); }}>${t("Sluiten")}</button>
       </div></header>
     <div class="sbody">
-      <nav class="tabs">${TABS().map(tb => html`<button class=${tb.id === tab ? "on" : ""} @click=${() => { p.stab = tb.id; }}><ha-icon icon=${tb.icon}></ha-icon><span>${tb.label}<small>${tb.sub}</small></span></button>`)}</nav>
+      <nav class="tabs">${TABS().map(tb => html`<button class=${tb.id === tab ? "on" : ""} @click=${() => { p.stab = tb.id; }}><ha-icon icon=${tb.icon}></ha-icon><span>${tb.label}${tb.fork ? forkTag(tb.label) : nothing}<small>${tb.sub}</small></span></button>`)}</nav>
       <div class="scontent">${content[tab]}</div>
     </div>
   </section>`;
