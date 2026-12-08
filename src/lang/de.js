@@ -607,4 +607,5 @@ export default {
   "mediatheek, muziek, foto's": "Mediathek, Musik, Fotos",
   "Geen mediaserver, Music Assistant of fotobron gevonden": "Kein Medienserver, kein Music Assistant und keine Fotoquelle gefunden",
   "Deze kaart is nog niet ingesteld: zie Instellingen → Media": "Diese Karte ist noch nicht eingerichtet: siehe Einstellungen → Medien",
+  "{n} afleveringen": "{n} Folgen",
 };

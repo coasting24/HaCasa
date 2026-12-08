@@ -13,7 +13,7 @@ import { html, nothing, LitElement } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
-import { t } from "./i18n.js";
+import { t, locale } from "./i18n.js";
 import { pressDir, ico } from "./cards.js";
 import { ingressBase } from "./visualizer.js";
 
@@ -251,6 +251,7 @@ const splitTitle = s => { const m = String(s || "").match(/^(.+?) - (.+)$/); ret
 function children(p, x) {
   let c = OPEN.get(x.uri); const pl = target(p);
   if (!c && x.type === "playlist" && !queueId(p) && !p.config.music?.queue && !QE.tried) return null;   // wait until it is known whether mass_queue is there
+  if (!c && x.type === "podcast") return podEpisodes(p, x);
   if (!c && x.type === "playlist" && queueId(p) && !FALLBACK.has(x.uri)) { c = { items: null }; OPEN.set(x.uri, c); plTracks(p, x, c); return null; }
   if (!c && pl) { c = { items: null }; OPEN.set(x.uri, c);
     p.hass.callWS({ type: "media_player/browse_media", entity_id: pl.id, media_content_id: x.uri, media_content_type: x.type })
@@ -258,6 +259,23 @@ function children(p, x) {
         return { uri: k.media_content_id, type: exp ? (k.media_class === "playlist" ? "playlist" : "album") : "track", ep: x.type === "podcast", ...nm, img: okImg(k.thumbnail) || x.img, play: k.can_play, open: exp }; }); })
       .catch(() => { c.items = []; }).finally(() => p.requestUpdate()); }
   return c?.items ?? null;
+}
+
+/* a podcast's episodes: Home Assistant's media browser does not open podcasts, so they come from Music Assistant through
+   mass_queue (newest first, the 80 newest); without mass_queue a podcast only plays */
+const imgOf = k => (k.metadata?.images || []).map(g => g.path).find(u => /^https:\/\//.test(u || "")) || "";
+function podEpisodes(p, x) {
+  let c = OPEN.get(x.uri);
+  if (!c) {
+    if (!queueId(p)) return QE.tried || p.config.music?.queue ? [] : null;
+    c = { items: null }; OPEN.set(x.uri, c);
+    const m = String(x.uri).match(/^([^:]+):\/\/podcast\/(.+)$/) || [];
+    cmd(p, "music/podcasts/podcast_episodes", { item_id: m[2], provider_instance_id_or_domain: m[1] })
+      .then(r => { c.items = (r || []).slice(0, 80).map(k => ({ uri: k.uri, type: "track", ep: true, name: k.name || "", artist: x.name, img: okImg(imgOf(k)) || x.img, dur: +k.duration || 0,
+        pos: k.metadata?.release_date ? new Date(k.metadata.release_date).toLocaleDateString(locale(), { day: "numeric", month: "short" }) : "", play: true })).filter(y => y.uri); })
+      .catch(() => { c.items = []; }).finally(() => p.requestUpdate());
+  }
+  return c.items;
 }
 
 /* where it plays: the player picked on the speaker bar (kept per browser), else the one playing, else the first. A player in
@@ -506,7 +524,7 @@ function detail(p, { list, openItem, sel, np }) {
   const tog = html`<button class="dtog" title=${big ? t("Lijst tonen") : t("Hoes tonen")} @click=${ev => { ev.stopPropagation(); try { localStorage.setItem(DKEY, big ? "list" : "cover"); } catch {} QU.shown = ""; p.requestUpdate(); }}><ha-icon icon=${big ? "mdi:format-list-bulleted" : "mdi:image-outline"}></ha-icon></button>`;
   const pickRow = y => opened ? set(p, { sel: y.uri === sel?.uri ? null : y.uri }) : y.type === "track" ? set(p, { open: head.uri, openItem: head, sel: y.uri, back: [] }) : openIt(p, y);
   const total = (rows || []).reduce((a, y) => a + (y.dur || 0), 0);
-  const meta = [head.type === "queue" ? "" : t(KIND[head.type] || "Nummer"), head.artist, head.year, rows?.length && head.type !== "artist" ? t("{n} nummers", { n: rows.length }) : "", total ? hm(total) : head.dur ? mmss(head.dur) : ""].filter(Boolean).join(" · ");
+  const meta = [head.type === "queue" ? "" : t(KIND[head.type] || "Nummer"), head.artist, head.year, rows?.length && head.type !== "artist" ? t(head.type === "podcast" ? "{n} afleveringen" : "{n} nummers", { n: rows.length }) : "", total ? hm(total) : head.dur ? mmss(head.dur) : ""].filter(Boolean).join(" · ");
   const stop = ev => ev.stopPropagation();
   const acts = head.type === "queue" ? nothing : html`<div class="dact">${itemActs(p, head, { withPlay: true })}
       ${inside && ph ? nothing : opened ? html`<button title=${t("Terug")} @click=${ev => { stop(ev); goBack(p); }}><ha-icon icon="mdi:arrow-left"></ha-icon></button>`

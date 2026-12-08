@@ -302,6 +302,7 @@ export function makeHass(onChange) {
         if (msg.service === "play_queue_item") return Promise.resolve({ response: {} });
         if (msg.service === "remove_playlist_tracks") { const l = M[+d.playlist_id]; d.positions_to_remove.slice().sort((a, b) => b - a).forEach(i => l?.splice(i - 1, 1)); return Promise.resolve({ response: {} }); }
         if (msg.service === "send_command") { const c = d.command, x = d.data || {};
+          if (c === "music/podcasts/podcast_episodes") return Promise.resolve({ response: { response: ["Static", "Harbours", "Pilot"].map((n, k) => ({ uri: `mock_pod://podcast_episode/feed ep${3 - k}`, name: `Episode ${3 - k}: ${n}`, duration: 1500 + k * 120, media_type: "podcast_episode", metadata: { release_date: new Date(Date.now() - k * 7 * 864e5).toISOString(), images: [] } })) } });
           if (c === "music/library/add_item") { const m = String(x.item).match(/^\w+:\/\/(\w+)\/(\w+)$/); return Promise.resolve({ response: { response: m ? { uri: `library://${m[1]}/${/^\d+$/.test(m[2]) ? m[2] : 4242}` } : null } }); }
           if (c === "music/favorites/add_item" || c === "music/favorites/remove_item") { (window.__favLog = window.__favLog || []).push(c + " " + JSON.stringify(x));
             const U = window.__unfav = window.__unfav || new Set(), F = window.__fav = window.__fav || new Set(), k = String(x.library_item_id || String(x.item).split("/").pop());
@@ -316,7 +317,6 @@ export function makeHass(onChange) {
       }
       if (msg.type === "media_player/browse_media" && String(msg.media_content_id || "").startsWith("library://")) {
         const id = msg.media_content_id, n = +id.split("/").pop();
-        if (id.includes("/podcast/")) return Promise.resolve({ title: "Podcast", children: ["Episode 3: Static", "Episode 2: Harbours", "Episode 1: Pilot"].map((x, k) => ({ title: x, media_class: "podcast", media_content_type: "podcast_episode", media_content_id: `library://podcast_episode/${k + 1}`, can_play: true, can_expand: false, thumbnail: null })) });
         if (id.includes("/artist/")) return Promise.resolve({ title: "Artist", children: [1, 2].map(k => ({ title: `Album ${k}`, media_class: "album", media_content_id: `library://album/${k}`, can_expand: true, can_play: true, thumbnail: null })) });
         const songs = ["Opening", "Harbour Lights", "Static Bloom", "Long Drive", "Glass Rain", "Night Bus", "Afterword"];
         return Promise.resolve({ title: "Album", children: songs.map((x, k) => ({ title: `Mock Artist - ${x}`, media_class: "track", media_content_type: "music", media_content_id: `library://track/${n * 10 + k}`, can_play: true, can_expand: false, thumbnail: null })) });
