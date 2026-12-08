@@ -200,15 +200,15 @@ const okImg = u => {
 /* pictures that failed to load (Music Assistant keeps a reference to an image that is gone: its proxy answers 404). A card
    tests its picture with a hidden <img>; a failed one is remembered for the session and the card shows the generic cover */
 const BAD = new Set();
-const ICON = { album: "mdi:album", playlist: "mdi:playlist-music", artist: "mdi:account-music", radio: "mdi:radio", track: "mdi:music-note" };
+const ICON = { album: "mdi:album", playlist: "mdi:playlist-music", artist: "mdi:account-music", radio: "mdi:radio", track: "mdi:music-note", podcast: "mdi:podcast", audiobook: "mdi:book-music" };
 /** the cover of an item: its picture (tested), else a generic one in a colour from its name with the icon of its kind */
 function cover(p, y, cls = {}) {
   const img = y.img && !BAD.has(y.img) ? y.img : "";
   if (img) return html`<div class=${classMap({ mlbg: true, ...cls })} style=${`background-image:url("${img}")`}></div><img class="muprobe" src=${img} alt="" @error=${() => { BAD.add(img); p.requestUpdate(); }}>`;
   return html`<div class="mlbg muph" style=${`--h:${hue(y.name)}`}><ha-icon icon=${ICON[y.type] || "mdi:music"}></ha-icon></div>`;
 }
-const KIND = { queue: "Wachtrij", album: "Album", playlist: "Playlist", artist: "Artiest", radio: "Radiozender", track: "Nummer" };
-const muItem = x => ({ uri: x.uri, type: x.media_type, name: x.name || "", artist: (x.artists || []).map(a => a.name).filter(Boolean).join(", ") || x.owner || "",
+const KIND = { queue: "Wachtrij", album: "Album", playlist: "Playlist", artist: "Artiest", radio: "Radiozender", track: "Nummer", podcast: "Podcast", audiobook: "Luisterboek" };
+const muItem = x => ({ uri: x.uri, type: x.media_type, name: x.name || "", artist: (x.artists || []).map(a => a.name).filter(Boolean).join(", ") || x.owner || x.publisher || (x.authors || []).filter(a => typeof a === "string").join(", ") || "",
   album: x.album?.name || "", img: okImg(x.image), fav: !!x.favorite, year: x.year || "" });
 
 /* the views: each one library request, kept 10 minutes. Empty ones (no favourites, no stations) are left out of the bar */
@@ -219,6 +219,8 @@ const VIEWS = [
   ["playlists", "Playlists", { media_type: "playlist", order_by: "last_played_desc" }],
   ["artists", "Artiesten", { media_type: "artist", order_by: "name" }],
   ["radio", "Radio", { media_type: "radio", order_by: "name" }],
+  ["podcasts", "Podcasts", { media_type: "podcast", order_by: "name" }],   // podcasts and audiobooks: only in the bar when the library has some
+  ["audiobooks", "Luisterboeken", { media_type: "audiobook", order_by: "name" }],
 ];
 const LIB = new Map();
 function view(p, key) {
@@ -227,8 +229,8 @@ function view(p, key) {
   const c = LIB.get(key) || { at: 0, busy: false, items: null };
   if (!c.busy && Date.now() - c.at > TTL) {
     c.busy = true; c.at = Date.now(); LIB.set(key, c);
-    Promise.all([].concat(v[2]).map(q => ask(p, "get_library", { limit: 60, ...q }))).then(rs => { c.items = rs.flatMap(r => r.items || []).map(muItem).filter(x => x.uri && x.name); })
-      .catch(() => { c.items = c.items || []; c.err = true; }).finally(() => { c.busy = false; p.requestUpdate(); });
+    Promise.all([].concat(v[2]).map(q => ask(p, "get_library", { limit: 60, ...q }))).then(rs => { c.items = rs.flatMap(r => r.items || []).map(muItem).filter(x => x.uri && x.name); c.err = null; })
+      .catch(e => { c.items = c.items || []; c.err = String(e?.message || e?.code || e || "?"); }).finally(() => { c.busy = false; p.requestUpdate(); });
   }
   return c.items;
 }
@@ -238,7 +240,7 @@ function search(p, q) {
   ingress(p);
   let c = SRCH.get(q);
   if (!c) { c = { items: null }; SRCH.set(q, c);
-    ask(p, "search", { name: q, limit: 8 }).then(r => { c.items = ["artists", "albums", "playlists", "tracks", "radio"].flatMap(k => (r[k] || []).map(muItem)).filter(x => x.uri && x.name); })
+    ask(p, "search", { name: q, limit: 8 }).then(r => { c.items = ["artists", "albums", "playlists", "tracks", "radio", "podcasts", "audiobooks"].flatMap(k => (r[k] || []).map(muItem)).filter(x => x.uri && x.name); })
       .catch(() => { c.items = []; }).finally(() => p.requestUpdate()); }
   return c.items;
 }
@@ -253,7 +255,7 @@ function children(p, x) {
   if (!c && pl) { c = { items: null }; OPEN.set(x.uri, c);
     p.hass.callWS({ type: "media_player/browse_media", entity_id: pl.id, media_content_id: x.uri, media_content_type: x.type })
       .then(r => { c.items = (r?.children || []).map(k => { const exp = k.can_expand && k.media_class !== "track", nm = exp ? { name: k.title, artist: x.type === "artist" ? x.name : "" } : splitTitle(k.title);
-        return { uri: k.media_content_id, type: exp ? (k.media_class === "playlist" ? "playlist" : "album") : "track", ...nm, img: okImg(k.thumbnail) || x.img, play: k.can_play, open: exp }; }); })
+        return { uri: k.media_content_id, type: exp ? (k.media_class === "playlist" ? "playlist" : "album") : "track", ep: x.type === "podcast", ...nm, img: okImg(k.thumbnail) || x.img, play: k.can_play, open: exp }; }); })
       .catch(() => { c.items = []; }).finally(() => p.requestUpdate()); }
   return c?.items ?? null;
 }
@@ -267,10 +269,11 @@ function target(p) {
 }
 const leaderOf = (p, id) => { const m = p.hass.states[id]?.attributes.group_members || []; return m.length > 1 && m.includes(id) ? m[0] : id; };
 const groupOf = (p, id) => { const lead = leaderOf(p, id), m = p.hass.states[lead]?.attributes.group_members || []; return m.length > 1 ? m.filter(x => p.hass.states[x]) : [id]; };
+/* a podcast episode goes without a media type (play_media has none for it): Music Assistant finds it from the uri */
 function play(p, x, enqueue = "play") {
   const pl = target(p); if (!pl || !x?.uri) return;
   if (x.qid && enqueue === "play") { p.call("mass_queue", "play_queue_item", { entity: leaderOf(p, pl.id), queue_item_id: x.qid }).catch(() => {}); return; }
-  const done = p.call(MA, "play_media", { entity_id: leaderOf(p, pl.id), media_id: x.uri, media_type: x.type, enqueue });
+  const done = p.call(MA, "play_media", { entity_id: leaderOf(p, pl.id), media_id: x.uri, ...(x.ep ? {} : { media_type: x.type }), enqueue });
   if (enqueue === "play" && phone()) set(p, { view: "queue", q: null, open: null, openItem: null, sel: null });   // a phone has no room for both: once it plays, the queue (the one playing first) instead of the covers
   done.then(() => p.showToast?.(enqueue === "play" ? t("Speelt op {n}", { n: pl.name }) : enqueue === "next" ? t("Speelt hierna op {n}", { n: pl.name }) : t("Achteraan in de wachtrij op {n}", { n: pl.name }), 2500, "ok")).catch(() => {});
 }
@@ -337,13 +340,13 @@ function blurred(im) {
 
 /** home card: the newest albums in turn (every 10 s), the cover over the whole card */
 export function muCard(p) {
-  const items = (view(p, "new") || []).slice(0, 8);
+  const nw = view(p, "new"), key = nw && !nw.length ? "playlists" : "new", items = ((key === "new" ? nw : view(p, key)) || []).slice(0, 8);
   if (!items.length) return null;
   const x = items[Math.floor(Date.now() / 10000) % items.length];
-  return html`<div class="card mlib mu solid" ${pressDir(p, { tap: () => { p._mu = null; p._muKeep = true; set(p, { view: "new", q: null, open: null, openItem: null, sel: x.uri }); p.goPath("__muziek__"); } })}>
+  return html`<div class="card mlib mu solid" ${pressDir(p, { tap: () => { p._mu = null; p._muKeep = true; set(p, { view: key, q: null, open: null, openItem: null, sel: x.uri }); p.goPath("__muziek__"); } })}>
     ${keyed(x.uri, cover(p, x))}
     <div class="i">${ico("mdi:music-box-multiple-outline", "music")}</div>
-    <div class="c">${t("Nieuw in de muziek")}</div>
+    <div class="c">${t(key === "new" ? "Nieuw in de muziek" : "Playlists")}</div>
     <div class="n">${x.name}</div>
     <div class="s">${x.artist}</div>
   </div>`;
@@ -464,7 +467,7 @@ export function muMilk(p) {
 }
 const milkBtn = (p, np) => !milkOk(p) || !np.queue ? nothing : html`<button class=${classMap({ mk: true, on: milkOn() })} title=${t("MilkDrop op de achtergrond")} @click=${ev => { ev.stopPropagation(); try { localStorage.setItem(MKEY, milkOn() ? "0" : "1"); } catch {} p.requestUpdate(); }}><ha-icon icon="mdi:waveform"></ha-icon></button>`;
 
-const canOpen = y => ["album", "playlist", "artist"].includes(y.type);
+const canOpen = y => ["album", "playlist", "artist", "podcast"].includes(y.type);
 const thumb = (y, cls = "") => y.img && !BAD.has(y.img) ? html`<i class=${`th ${cls}`} style=${`background-image:url("${y.img}")`}></i>` : html`<i class=${`th muph ${cls}`} style=${`--h:${hue(y.name)}`}><ha-icon icon=${ICON[y.type] || "mdi:music"}></ha-icon></i>`;
 /** the queue buttons for an item: play next / at the end, to a playlist, out of an own playlist (icon buttons) */
 function itemActs(p, y, { list = null, withPlay = false } = {}) {
@@ -507,7 +510,7 @@ function detail(p, { list, openItem, sel, np }) {
   const stop = ev => ev.stopPropagation();
   const acts = head.type === "queue" ? nothing : html`<div class="dact">${itemActs(p, head, { withPlay: true })}
       ${inside && ph ? nothing : opened ? html`<button title=${t("Terug")} @click=${ev => { stop(ev); goBack(p); }}><ha-icon icon="mdi:arrow-left"></ha-icon></button>`
-        : canOpen(head) ? html`<button title=${head.type === "artist" ? t("Albums") : t("Nummers")} @click=${ev => { stop(ev); openIt(p, head); }}><ha-icon icon="mdi:arrow-expand-down"></ha-icon></button>` : nothing}</div>`;
+        : canOpen(head) ? html`<button title=${head.type === "artist" ? t("Albums") : head.type === "podcast" ? t("Afleveringen") : t("Nummers")} @click=${ev => { stop(ev); openIt(p, head); }}><ha-icon icon="mdi:arrow-expand-down"></ha-icon></button>` : nothing}</div>`;
   if (big) {   // the item the card strip picked: in the queue the picked track (else the one playing), in an opened list the picked track
     const q = head.type === "queue", pick = st(p).sel;
     const y = q ? (pick && (list || []).find(x => x.uri === pick)) || (list || []).find(x => isNow(np, x)) || null : opened && sel && sel !== openItem ? sel : head;
@@ -610,7 +613,7 @@ function follow(p) {
 export function muRoom(p) {
   follow(p);
   const { s, vk, base, list, openItem, sel } = current(p), stop = ev => ev.stopPropagation(), np = nowPlaying(p);
-  const views = (np && queueId(p) ? [["queue", "Wachtrij"]] : []).concat(VIEWS.filter(([k]) => k === "new" || k === s.view || !LIB.get(k)?.items || LIB.get(k).items.length));
+  const views = (np && queueId(p) ? [["queue", "Wachtrij"]] : []).concat(VIEWS.filter(([k]) => k === "new" || k === s.view || !LIB.get(k)?.items || LIB.get(k).items.length || LIB.get(k).err));
   VIEWS.forEach(([k]) => { if (k !== s.view) view(p, k); });   // the others load in the background, so the bar can drop empty ones
   const runQ = q => set(p, { q: q.trim() || null, open: null, openItem: null, sel: null });
   const filters = html`<div class="mlfilt" @click=${stop}>
@@ -620,8 +623,9 @@ export function muRoom(p) {
   </div>`;
   const where = s.q ? t("Zoeken: {q}", { q: s.q }) : t(vk === "queue" ? "Wachtrij" : VIEWS.find(v => v[0] === vk)?.[1] || "Nieuw");
   if (!entryId(p) && ENTRY.tried) return { title: html`<section class="title mltitle"><div class="tl"><div class="temp"><span>${t("Muziek")}</span></div><h1>${t("Muziek")}</h1><div class="sub">${t("Music Assistant niet gevonden: vul de Music Assistant-ID in bij de instellingen")}</div></div></section>`, cards: [] };
-  if (!sel) return { title: html`<section class="title mltitle mutitle"><div class="tl">${np ? player(p, np, where) : html`<div class="temp"><span>${t("Muziek")}</span><i class="dt"></i><span>${where}</span></div>
-    <h1>${t("Muziek")}</h1><div class="sub">${list == null ? t("laden…") : s.q ? t("Niets gevonden") : t("Hier staat nog niets")}</div>`}${speakers(p, html`${viewToggle(p)}${np ? milkBtn(p, np) : nothing}`)}${filters}</div></section>`, cards: [] };
+  if (!sel) { const msg = list == null ? t("laden…") : s.q ? t("Niets gevonden") : LIB.get(vk)?.err ? t("Music Assistant gaf een fout: {e}", { e: LIB.get(vk).err }) : t("Hier staat nog niets");
+    return { title: html`<section class="title mltitle mutitle"><div class="tl">${np ? player(p, np, where) : html`<div class="temp"><span>${t("Muziek")}</span><i class="dt"></i><span>${where}</span></div>
+    <h1>${t("Muziek")}</h1><div class="sub">${msg}</div>`}${speakers(p, html`${viewToggle(p)}${np ? milkBtn(p, np) : nothing}`)}${filters}${np ? html`<div class="sub muempty">${msg}</div>` : nothing}</div></section>`, cards: [] }; }   // while something plays the player takes the title: the note goes under the bar
   const title = html`<section class="title mltitle mutitle"><div class="tl">
     ${player(p, np, openItem ? openItem.name : where)}
     ${speakers(p, html`${viewToggle(p)}${np ? milkBtn(p, np) : nothing}`)}
@@ -727,6 +731,7 @@ export const muStyles = `
   hcn-milk.mubgmilk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.42),rgba(0,0,0,.12) 62%,rgba(0,0,0,.22))}   /* and darker on the left, where the text is */
   .mltitle .musrch{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.10);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--fg-2)}
   .mltitle .musrch.on{background:rgba(255,255,255,.9);color:#1d1d1f}
+  .mltitle .muempty{margin-top:14px;color:var(--fg-2)}
   .mltitle .musrch ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
   .mltitle .musrch input{all:unset;width:110px;font-size:13px;color:inherit}
   .mltitle .musrch input::placeholder{color:inherit;opacity:.7}

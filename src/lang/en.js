@@ -642,4 +642,9 @@ export default {
   "foto's": "photos",
   "gegevens lezen…": "reading details…",
   "Geen foto's voor dit filter": "No photos for this filter",
+  "Podcasts": "Podcasts",
+  "Luisterboeken": "Audiobooks",
+  "Podcast": "Podcast",
+  "Luisterboek": "Audiobook",
+  "Music Assistant gaf een fout: {e}": "Music Assistant returned an error: {e}",
 };

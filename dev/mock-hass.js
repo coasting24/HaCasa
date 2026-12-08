@@ -273,9 +273,14 @@ export function makeHass(onChange) {
         const pl = ["Sunday Morning", "Focus", "Dinner"].map((n, i) => ({ media_type: "playlist", uri: `library://playlist/${i + 1}`, name: n, image: cover(n.split(" ")[0], 200 + i * 40), favorite: i === 0 }));
         const ar = [...new Set(al.map(x => x.artists[0].name))].map((n, i) => ({ media_type: "artist", uri: `library://artist/${i + 1}`, name: n, image: i % 2 ? null : cover(n.split(" ")[1] || n, 120 + i * 30) }));
         const ra = [{ media_type: "radio", uri: "library://radio/1", name: "Radio Lighthouse", image: cover("FM", 10), favorite: true }];
+        const po = [{ media_type: "podcast", uri: "library://podcast/1", name: "Signal & Noise", image: cover("Pod", 300), publisher: "Mock Radio Network" }];
+        const ab = [{ media_type: "audiobook", uri: "library://audiobook/1", name: "The Lighthouse Keeper", image: cover("Book", 330), authors: ["Ada Ferrow"] }];
         const d = msg.service_data;
         if (msg.service === "get_library") { const tr = [["Night Drive", "Lake Atlas"], ["Paper Moon", "Mira Holt"], ["Static Bloom", "June Okafor"]].map(([n, a], i) => ({ media_type: "track", uri: i === 2 ? "apple_music://track/7731" : `library://track/${500 + i}`, name: n, image: cover(n.split(" ")[0], 120 + i * 50), favorite: true, artists: [{ name: a }], album: { name: "Mock Album" } }));
-          const by = { album: al, playlist: pl, artist: ar, radio: ra, track: tr }[d.media_type] || [];
+          const LS = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };   // set them in localStorage to survive a reload
+          if ((window.__maFail || LS("mock:maFail"))?.includes(d.media_type)) return Promise.reject({ code: "home_assistant_error", message: "Mock error for " + d.media_type });   // window.__maFail = ["album"]: that request fails
+          const only = window.__maOnly || LS("mock:maOnly"); if (only && !only.includes(d.media_type)) return Promise.resolve({ response: { items: [] } });   // window.__maOnly = ["playlist"]: a library with only playlists
+          const by = { album: al, playlist: pl, artist: ar, radio: ra, track: tr, podcast: po, audiobook: ab }[d.media_type] || [];
           const U = window.__unfav || new Set(), id = x => x.uri.split("/").pop(); by.forEach(x => { if (U.has(id(x))) x.favorite = false; else if (window.__fav?.has(id(x))) x.favorite = true; });
           let items = d.favorite ? by.filter(x => x.favorite) : by.slice(); if (d.order_by === "last_played_desc") items = items.slice().reverse(); return Promise.resolve({ response: { items } }); }
         if (msg.service === "search") { const q = String(d.name || "").toLowerCase(), m = x => x.name.toLowerCase().includes(q) || (x.artists || []).some(a => a.name.toLowerCase().includes(q));
@@ -311,6 +316,7 @@ export function makeHass(onChange) {
       }
       if (msg.type === "media_player/browse_media" && String(msg.media_content_id || "").startsWith("library://")) {
         const id = msg.media_content_id, n = +id.split("/").pop();
+        if (id.includes("/podcast/")) return Promise.resolve({ title: "Podcast", children: ["Episode 3: Static", "Episode 2: Harbours", "Episode 1: Pilot"].map((x, k) => ({ title: x, media_class: "podcast", media_content_type: "podcast_episode", media_content_id: `library://podcast_episode/${k + 1}`, can_play: true, can_expand: false, thumbnail: null })) });
         if (id.includes("/artist/")) return Promise.resolve({ title: "Artist", children: [1, 2].map(k => ({ title: `Album ${k}`, media_class: "album", media_content_id: `library://album/${k}`, can_expand: true, can_play: true, thumbnail: null })) });
         const songs = ["Opening", "Harbour Lights", "Static Bloom", "Long Drive", "Glass Rain", "Night Bus", "Afterword"];
         return Promise.resolve({ title: "Album", children: songs.map((x, k) => ({ title: `Mock Artist - ${x}`, media_class: "track", media_content_type: "music", media_content_id: `library://track/${n * 10 + k}`, can_play: true, can_expand: false, thumbnail: null })) });
