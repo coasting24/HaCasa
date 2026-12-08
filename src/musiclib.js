@@ -261,6 +261,16 @@ function children(p, x) {
   return c?.items ?? null;
 }
 
+/* the view bar on a narrow panel: like the room bar, the pills that do not fit go under "+N" (one less each render until it
+   fits); a new panel width starts over */
+function fitBar(p, n) {
+  p.updateComplete.then(() => {
+    const seg = p.renderRoot.querySelector(".mltitle .mlfilt .seg.pseg:not(.musb)"); if (!seg) return;
+    const w = seg.parentElement.clientWidth;
+    if (p._muFitW !== w) { p._muFitW = w; if (p._muFit != null) { p._muFit = null; p.requestUpdate(); return; } }
+    if (seg.scrollWidth > seg.clientWidth + 1 && n > 1) { p._muFit = n - 1; p.requestUpdate(); }
+  });
+}
 /* a podcast's episodes: Home Assistant's media browser does not open podcasts, so they come from Music Assistant through
    mass_queue (newest first, the 80 newest); without mass_queue a podcast only plays */
 const imgOf = k => (k.metadata?.images || []).map(g => g.path).find(u => /^https:\/\//.test(u || "")) || "";
@@ -634,19 +644,24 @@ export function muRoom(p) {
   const views = (np && queueId(p) ? [["queue", "Wachtrij"]] : []).concat(VIEWS.filter(([k]) => k === "new" || k === s.view || !LIB.get(k)?.items || LIB.get(k).items.length || LIB.get(k).err));
   VIEWS.forEach(([k]) => { if (k !== s.view) view(p, k); });   // the others load in the background, so the bar can drop empty ones
   const runQ = q => set(p, { q: q.trim() || null, open: null, openItem: null, sel: null });
-  /* the bar: the views used most as pills (fewer on a phone), the rest in "Meer" (a select, so a phone gets its own picker);
-     a single leftover stays a pill. The search is a magnifier that opens into a field */
+  /* the bar, built like the room bar: one pill with the views used most (fewer on a phone), "+N" for the rest (a select, so a
+     phone gets its own picker; a view picked from it joins the pill, like the open room does), a divider and the magnifier;
+     the search opens in the pill itself, with a close button */
   const MAIN = phone() ? ["queue", "new", "fav"] : ["queue", "new", "fav", "playlists", "artists"];
-  let main = views.filter(([k]) => MAIN.includes(k)), rest = views.filter(([k]) => !MAIN.includes(k));
-  if (rest.length === 1) { main = views; rest = []; }
-  const onV = k => !s.q && (!openItem || openItem.type === "queue") && vk === k, pickV = k => set(p, { view: k, q: null, open: null, openItem: null, sel: null });
-  const filters = html`<div class="mlfilt" @click=${stop}>
-    <div class="seg pseg">${main.map(([k, l]) => html`<button class=${onV(k) ? "on" : ""} @click=${() => pickV(k)}>${t(l)}</button>`)}</div>
-    ${rest.length ? (() => { const cur = rest.find(([k]) => onV(k));
-      return html`<label class=${classMap({ mlgen: true, mumore: true, on: !!cur })}><span>${cur ? t(cur[1]) : t("Meer")}</span><ha-icon class="dd" icon="mdi:chevron-down"></ha-icon>
-      <select @change=${e => { if (e.target.value) pickV(e.target.value); }}><option value="" ?selected=${!cur} disabled>${t("Meer")}</option>${rest.map(([k, l]) => html`<option value=${k} ?selected=${cur?.[0] === k}>${t(l)}</option>`)}</select></label>`; })() : nothing}
-    <label class=${classMap({ musrch: true, on: !!s.q })} title=${t("Zoeken")}><ha-icon icon="mdi:magnify"></ha-icon>
-      <input type="search" placeholder=${t("Zoeken")} .value=${s.q || ""} @keydown=${ev => { ev.stopPropagation(); if (ev.key === "Enter") runQ(ev.target.value); }} @change=${ev => runQ(ev.target.value)}></label>
+  const onV = k => !s.q && (!openItem || openItem.type === "queue") && vk === k, pickV = k => { p._muSrch = false; p._muFit = null; set(p, { view: k, q: null, open: null, openItem: null, sel: null }); };
+  const fit = p._muFit ?? MAIN.length, keep = MAIN.filter(k => views.some(v => v[0] === k)).slice(0, fit);   // p._muFit: how many fit (fitBar)
+  let main = views.filter(([k]) => keep.includes(k) || onV(k)), rest = views.filter(v => !main.includes(v));
+  if (rest.length === 1 && fit >= MAIN.length) { main = views; rest = []; }
+  fitBar(p, keep.length);
+  const closeS = () => { p._muSrch = false; if (s.q) runQ(""); else p.requestUpdate(); };
+  const openS = () => { p._muSrch = true; p.requestUpdate(); p.updateComplete.then(() => p.renderRoot.querySelector(".musb input")?.focus()); };
+  const filters = html`<div class="mlfilt" @click=${stop}>${p._muSrch || s.q ? html`<div class="seg pseg musb"><ha-icon icon="mdi:magnify"></ha-icon>
+      <input type="search" placeholder=${t("Zoeken")} .value=${s.q || ""} @keydown=${ev => { ev.stopPropagation(); if (ev.key === "Enter") runQ(ev.target.value); if (ev.key === "Escape") closeS(); }} @change=${ev => runQ(ev.target.value)}>
+      <button class="x" title=${t("Sluiten")} @click=${closeS}><ha-icon icon="mdi:close"></ha-icon></button></div>`
+    : html`<div class="seg pseg">${main.map(([k, l]) => html`<button class=${onV(k) ? "on" : ""} @click=${() => pickV(k)}>${t(l)}</button>`)}
+      ${rest.length ? html`<label class="muovf" title=${rest.map(([, l]) => t(l)).join(", ")}><b>+${rest.length}</b><ha-icon icon="mdi:chevron-down"></ha-icon>
+        <select @change=${e => { if (e.target.value) pickV(e.target.value); }}><option value="" selected disabled>${t("Meer")}</option>${rest.map(([k, l]) => html`<option value=${k}>${t(l)}</option>`)}</select></label>` : nothing}
+      <span class="sep"></span><button class="mulupe" title=${t("Zoeken")} @click=${openS}><ha-icon icon="mdi:magnify"></ha-icon></button></div>`}
   </div>`;
   const where = s.q ? t("Zoeken: {q}", { q: s.q }) : t(vk === "queue" ? "Wachtrij" : VIEWS.find(v => v[0] === vk)?.[1] || "Nieuw");
   if (!entryId(p) && ENTRY.tried) return { title: html`<section class="title mltitle"><div class="tl"><div class="temp"><span>${t("Muziek")}</span></div><h1>${t("Muziek")}</h1><div class="sub">${t("Music Assistant niet gevonden: vul de Music Assistant-ID in bij de instellingen")}</div></div></section>`, cards: [] };
@@ -756,16 +771,15 @@ export const muStyles = `
   hcn-milk.mubgmilk[live]{opacity:.85}
   hcn-milk.mubgmilk canvas{filter:saturate(1.15) brightness(.62)}   /* MilkDrop's bright flashes stay under the title: dimmed, */
   hcn-milk.mubgmilk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.42),rgba(0,0,0,.12) 62%,rgba(0,0,0,.22))}   /* and darker on the left, where the text is */
-  .mltitle .musrch{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.10);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--fg-2)}
-  .mltitle .musrch.on{background:rgba(255,255,255,.9);color:#1d1d1f}
   .mltitle .muempty{margin-top:14px;color:var(--fg-2)}
-  .mltitle .musrch ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
-  .mltitle .musrch input{all:unset;width:0;font-size:13px;color:inherit;transition:width .2s}
-  .mltitle .musrch{padding:0 12px;cursor:text} .mltitle .musrch:focus-within input,.mltitle .musrch.on input{width:130px}
-  .mltitle .mlfilt .mumore{font-size:11px;flex:none}
-  .mltitle.mutitle .mlfilt{flex-wrap:nowrap} .mltitle.mutitle .mlfilt .musrch{flex:none}   /* one row: the pills scroll sideways when the search opens on a narrow screen */
-  .mltitle.mutitle .mlfilt .seg{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none} .mltitle.mutitle .mlfilt .seg::-webkit-scrollbar{display:none}
-  .mltitle .musrch input::placeholder{color:inherit;opacity:.7}
+  .mltitle .mlfilt .seg .sep{width:1px;height:20px;background:var(--line);align-self:center;margin:0 4px 0 6px;flex:none}
+  .mltitle .mlfilt .seg .muovf{position:relative;display:inline-flex;align-items:center;gap:2px;padding:0 10px 0 14px;border-radius:999px;color:var(--fg-3);font-size:12px;cursor:pointer;flex:none}
+  .mltitle .mlfilt .seg .muovf ha-icon{--mdc-icon-size:16px;width:16px;height:16px}
+  .mltitle .mlfilt .seg .muovf select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font:inherit}
+  .mltitle .mlfilt .seg .mulupe{padding:0 12px;display:inline-flex;align-items:center} .mltitle .mlfilt .seg .mulupe ha-icon,.mltitle .musb>ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
+  .mltitle .musb{align-items:center;gap:8px;padding:4px 4px 4px 16px;color:var(--fg-2)}
+  .mltitle .musb input{all:unset;width:clamp(160px,24vw,320px);font-size:14px;color:var(--fg)} .mltitle .musb input::placeholder{color:var(--fg-3)}
+  .mltitle .musb .x{width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center} .mltitle .musb .x ha-icon{--mdc-icon-size:18px;width:18px;height:18px}
   /* the player on the left */
   .mutitle h1.muq{cursor:pointer}
   .mutitle .muplay{display:flex;align-items:center;gap:6px;margin-top:16px;max-width:620px}
@@ -796,7 +810,6 @@ export const muStyles = `
     .mltitle.mutitle .mlfilt{flex-wrap:nowrap;margin-top:12px;gap:6px}
     .mltitle.mutitle .mlfilt .seg{flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
     .mltitle.mutitle .mlfilt .seg::-webkit-scrollbar{display:none}
-    .mltitle.mutitle .musrch{flex:none;padding:0 12px} .mltitle.mutitle .musrch input{width:0;transition:width .2s} .mltitle.mutitle .musrch:focus-within input,.mltitle.mutitle .musrch.on input{width:110px}
     .title.mutitle .muside.mucomp{margin-top:12px}
     .mudet.mucomp{flex-direction:row;flex-wrap:wrap;align-items:center;padding:8px;gap:4px 6px;max-height:none} .mudet.mucomp .dhd{flex:1 1 180px;min-width:0;padding:0 2px} .mudet.mucomp .dact{flex:0 1 auto;padding:0;border-bottom:0}
   }
