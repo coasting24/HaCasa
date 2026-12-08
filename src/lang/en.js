@@ -661,4 +661,10 @@ export default {
   "Alleen met trefwoord": "Only with keyword",
   "voor de kaart en de slaapstand; de trefwoorden die de gelezen foto's dragen": "for the tile and the idle screen; the keywords of the photos read so far",
   "nog geen trefwoorden gelezen: open een map op de fotopagina": "no keywords read yet: open a folder on the photos page",
+  "Kamerbalk": "Room bar",
+  "hoe de kamers bovenaan staan": "how the rooms sit at the top",
+  "Foto en weer": "Photo and weather",
+  "de foto en het weer op de startpagina": "the photo and the weather on the home page",
+  "Situatie en gewoonten": "Situation and habits",
+  "wat de startpagina toont volgt het moment van de dag": "what the home page shows follows the time of day",
 };

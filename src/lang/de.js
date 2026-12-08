@@ -618,4 +618,10 @@ export default {
   "Alleen met trefwoord": "Nur mit Stichwort",
   "voor de kaart en de slaapstand; de trefwoorden die de gelezen foto's dragen": "für Karte und Ruhebildschirm; die Stichwörter der bisher gelesenen Fotos",
   "nog geen trefwoorden gelezen: open een map op de fotopagina": "noch keine Stichwörter gelesen: öffne einen Ordner auf der Fotoseite",
+  "Kamerbalk": "Raumleiste",
+  "hoe de kamers bovenaan staan": "wie die Räume oben stehen",
+  "Foto en weer": "Foto und Wetter",
+  "de foto en het weer op de startpagina": "Foto und Wetter auf der Startseite",
+  "Situatie en gewoonten": "Situation und Gewohnheiten",
+  "wat de startpagina toont volgt het moment van de dag": "was die Startseite zeigt, folgt der Tageszeit",
 };
