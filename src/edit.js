@@ -174,6 +174,7 @@ export const CARD_TYPES = [
   { id: "solar", group: "panel", label: "Zon", sub: "opwek nu en vandaag", icon: "mdi:solar-power-variant-outline", key: "solar" },
   { id: "medialib", group: "panel", label: "Nieuw in de mediatheek", sub: "recent toegevoegde films en series", icon: "mdi:movie-open-outline", key: "medialib" },
   { id: "musiclib", group: "panel", label: "Nieuw in de muziek", sub: "nieuwste albums uit Music Assistant", icon: "mdi:music-box-multiple-outline", key: "musiclib" },
+  { id: "photolib", group: "panel", label: "Foto's", sub: "een foto uit je verzameling, wisselt vanzelf", icon: "mdi:image-multiple-outline", key: "photolib" },
   { id: "garden", group: "panel", label: "Tuin", sub: "sproeizones", icon: "mdi:sprinkler-variant", key: "garden" },
   { id: "air", group: "panel", label: "Luchtkwaliteit", sub: "CO₂, fijnstof, vocht van een ruimte", icon: "mdi:air-filter", roomKey: "air" },
   { id: "scenes", group: "panel", label: "Scènes", sub: "scèneknoppen van een ruimte", icon: "mdi:palette-outline", roomKey: "scenes" },

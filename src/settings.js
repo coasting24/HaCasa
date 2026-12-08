@@ -3,6 +3,7 @@
 // The page is split into tabs (left) so each topic stays small.
 import { mediaCandidates } from "./medialib.js";
 import { muPlayers } from "./musiclib.js";
+import { phoReady, phoFolders } from "./photolib.js";
 import { habitStatus } from "./habits.js";
 import { situationOf, SITUATION_LABEL } from "./situation.js";
 import { tickerCalendars } from "./extras2.js";
@@ -61,7 +62,7 @@ export function mergeConfig(...layers) {
 /** settings that only this fork has (not in the original HaCasa): their label gets a small "Fork" tag (in settings and
     setting forms only, never on the cards themselves), so it is clear what
     differs from Damian's version. Dutch keys, compared after translation; keep in step when a setting is added or upstreamed */
-const FORK_ONLY = ["Agenda in de meldingen", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Prestatiemodus", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID"];
+const FORK_ONLY = ["Agenda in de meldingen", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Prestatiemodus", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen"];
 /** fork settings already offered to the original as a pull request (still open): the label also gets a "PR #n" tag that
     links to it; drop an entry once the PR is merged or closed */
 const UPSTREAM_PR = { "Foto met licht aan": 257, "Effecten": 257, "Prestatiemodus": 275 };
@@ -258,6 +259,14 @@ export function renderSettings(p) {
         ${field(t("In de kamerbalk"), check(mu.room !== false, v => setMu("room", v ? undefined : false)), t("Muziek als laatste kamer in de balk met de kamers; anders via Meer"))}
         ${field(t("Hoezen"), html`<span class="mlnone">${t("rechtstreeks van Music Assistant en de diensten")}</span>`, t("hoezen die Music Assistant zelf levert, komen via de Music Assistant-app in Home Assistant, zoals in het Music Assistant-paneel (alleen voor beheerders); voor anderen alleen als Music Assistant een https-adres heeft (Webserver → Basis-URL)"))}
         ${field(t("Music Assistant-ID"), html`<input type="text" placeholder=${t("automatisch")} .value=${mu.entry || ""} @change=${e => setMu("entry", e.target.value.trim() || undefined)}>`, t("alleen nodig als de bibliotheek leeg blijft: de ID uit het adres van de integratie in Home Assistant"))}`); })() : nothing}
+      ${phoReady(p) || d.photos?.off === true ? (() => { const ph = d.photos || {}, setPh = (k, v) => set("photos", { ...ph, [k]: v }), dirs = phoFolders(p);
+        return sec(t("Foto's"), t("foto's uit de mediabronnen van Home Assistant (de map media, Immich, Synology, Google Foto's): kaart op de startpagina, eigen pagina met mappen, diavoorstelling"), html`
+        ${field(t("Tonen"), check(ph.off !== true, v => setPh("off", v ? undefined : true)))}
+        ${field(t("In de kamerbalk"), check(ph.room !== false, v => setPh("room", v ? undefined : false)), t("Foto's als laatste kamer in de balk met de kamers; anders via Meer"))}
+        ${field(t("Map"), html`<select @change=${e => setPh("folder", e.target.value || undefined)}><option value="" ?selected=${!ph.folder}>${t("alles")}</option>${dirs.map(f => html`<option value=${f.id} ?selected=${f.id === ph.folder}>${f.name}</option>`)}</select>`, t("waar de kaart en de slaapstand hun foto's vandaan halen, inclusief submappen"))}
+        ${field(t("Fotogegevens lezen"), check(ph.meta !== false, v => setPh("meta", v ? undefined : false)), t("datum, camera, plaats, trefwoorden en sterren uit EXIF, XMP en IPTC, om op te filteren; leest het begin van elke foto (128 KB) en onthoudt het in deze browser"))}
+        ${field(t("Wisseltijd"), html`<input type="number" min="3" max="120" .value=${String(ph.interval || 8)} @change=${e => setPh("interval", +e.target.value && +e.target.value !== 8 ? Math.max(3, +e.target.value) : undefined)}>`, t("seconden per foto in de diavoorstelling"))}
+        ${field(t("In de slaapstand"), check(!!ph.idle, v => setPh("idle", v || undefined)), (d.idleMinutes ?? 0) > 0 ? t("de diavoorstelling vult het slaapscherm, met een kleine klok; tik om te stoppen") : t("zet eerst ‘Slaapstand na’ bij Algemeen op een aantal minuten"))}`); })() : nothing}
       ${sec(t("Zwevende mediaspeler"), t("op telefoons een nu-speelt-balk boven de navigatie; tik erop voor de bediening"), html`
         ${field(t("Tonen"), check(!!d.home?.nowPlaying?.on, v => setNp("on", v || undefined)))}
         ${field(t("Speler"), select(hass, "media_player", d.home?.nowPlaying?.player, v => setNp("player", v || undefined), { empty: t("de speler die nu speelt") }))}

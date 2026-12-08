@@ -22,6 +22,7 @@ import { renderPage, PAGES, PAGE_ALIAS, PAGE_URL, pageKey } from "./pages.js";
 import { nowPlaying } from "./nowplaying.js";
 import { mlibBg, mlibRoom, mlibReady } from "./medialib.js";
 import { muBg, muRoom, muReady, muMilk } from "./musiclib.js";
+import { photoBg, photoRoom, phoReady, slidesLayer } from "./photolib.js";
 import { subscribeNotifications, hourlyToday, idleScreen } from "./extras.js";
 import { fetchEvents, fetchHistory, nextEvent, applianceState, applianceEnd, tickerCalendars } from "./extras2.js";
 import { isHidden, pressDir, label, cardCfg, APPLIANCE_ACTIVE, applianceIcon, condHiddenBy, deviceHidden, anyIco, wxDays, wxQuip, wxSky } from "./cards.js";
@@ -226,7 +227,7 @@ class HacasaNova extends LitElement {
   }
 
   updated() {
-    if (this._viewSwitch && (this.page === "mediatheek" || this.page === "muziek") && !this.settings) { const st = this.renderRoot.querySelector(".strip"), c = st?.querySelector(".mlsel");   // fork: the strip starts at the picked title, not where the last view was
+    if (this._viewSwitch && (this.page === "mediatheek" || this.page === "muziek" || this.page === "fotos") && !this.settings) { const st = this.renderRoot.querySelector(".strip"), c = st?.querySelector(".mlsel");   // fork: the strip starts at the picked title, not where the last view was
       if (st) { st.scrollLeft = 0; if (c) st.scrollLeft = Math.max(0, c.getBoundingClientRect().left - st.getBoundingClientRect().left - parseFloat(getComputedStyle(st).paddingLeft || 0)); } }
     if (this._viewSwitch) { this._viewSwitch = false; requestAnimationFrame(() => { this.style.transform = "translateZ(0)"; requestAnimationFrame(() => { this.style.transform = ""; }); }); }
     afterRender(this);
@@ -746,7 +747,7 @@ class HacasaNova extends LitElement {
     if (!this.hass) return nothing;
     const room = this.room, h = this.home;
     const isPage = this.settings || this.page;
-    const bg = isPage ? (!this.settings && this.page === "mediatheek" ? mlibBg(this) : !this.settings && this.page === "muziek" ? muBg(this) : "") : this.bgUrl(room);   // fork: the media page has the backdrop of its title as photo
+    const bg = isPage ? (!this.settings && this.page === "mediatheek" ? mlibBg(this) : !this.settings && this.page === "muziek" ? muBg(this) : !this.settings && this.page === "fotos" ? photoBg(this) : "") : this.bgUrl(room);   // fork: the media page has the backdrop of its title as photo
     // a photo shows only once it is ready (bgReady); meanwhile the last shown background holds. The switch fades the new one
     // in over the old (.bg.out, gone after the fade)
     const ready = !bg || !this.bgOk(bg) || this.bgReady(bg), hold = !ready && this._shownBg ? this._shownBg : null;
@@ -774,10 +775,11 @@ class HacasaNova extends LitElement {
       ${phone && (this.config.phoneNav !== "top" || this.edit) ? this.renderBottomNav(room, isPage) : nothing}
       ${this.moodPreview && !room && !isPage ? this.renderMoodPreview() : nothing}
       ${nowPlaying(this, phone)}
-      ${keyed(this.settings ? "settings" : this.page || (room ? room.id : "home"), this.settings ? renderSettings(this) : this.page === "mediatheek" ? this.renderMedia() : this.page === "muziek" ? this.renderMusic() : this.page ? renderPage(this, this.page) : room ? this.renderRoom(room) : this.renderHome(h))}
+      ${keyed(this.settings ? "settings" : this.page || (room ? room.id : "home"), this.settings ? renderSettings(this) : this.page === "mediatheek" ? this.renderMedia() : this.page === "muziek" ? this.renderMusic() : this.page === "fotos" ? this.renderPhotos() : this.page ? renderPage(this, this.page) : room ? this.renderRoom(room) : this.renderHome(h))}
       ${this.hass.connected === false ? html`<div class="offline"><ha-icon icon="mdi:lan-disconnect"></ha-icon>${t("Geen verbinding met Home Assistant")}</div>` : nothing}
       ${this.toast ? html`<div class=${classMap({ toast: true, info: this.toastCls === "info", ok: this.toastCls === "ok", out: !!this.toastOut })}>${this.toastCls === "ok" ? html`<ha-icon icon="mdi:check-circle-outline"></ha-icon>` : nothing}${this.toast}</div>` : nothing}
       ${this.idle ? idleScreen(this) : nothing}
+      ${slidesLayer(this)}
       ${this.popup ? html`<div class="overlay" @click=${e => { if ((e.target.classList.contains("overlay") && this.popup?.type !== "wizard") || e.target.closest?.("[data-close]")) this.popup = null; }}>${this.safePopup()}</div>` : nothing}
       ${iconPicker(this)}
     `;
@@ -811,7 +813,7 @@ class HacasaNova extends LitElement {
         <a class=${classMap({ rtab: true, active: !!room })} title=${t("Kamers")} @click=${() => { this.drawer = !this.drawer; this.navFloor = this.drawer ? this.floorOf(room) : null; }}><img class="ico" src=${icon("floorplan")} alt=""><span>${room ? room.name : t("Kamers")}</span></a>
         ${shortcuts.map(k => html`<a class=${classMap({ active: this.page === k })} title=${t(PAGES[k].label)} @click=${() => { this.drawer = false; this.goPath("__" + k + "__"); }}><ha-icon icon=${PAGES[k].icon}></ha-icon><span>${t(PAGES[k].label)}</span></a>`)}
         <span class="sep"></span>
-        <a class=${classMap({ more: true, active: !!isPage && !shortcuts.includes(this.page) && !this.navMedia()?.active && !this.navMusic()?.active })} title=${t("Meer")} @click=${() => this.openPopup({ type: "more" })}><ha-icon icon="mdi:dots-horizontal"></ha-icon><span>${t("Meer")}</span></a>
+        <a class=${classMap({ more: true, active: !!isPage && !shortcuts.includes(this.page) && !this.navMedia()?.active && !this.navMusic()?.active && !this.navPhotos()?.active })} title=${t("Meer")} @click=${() => this.openPopup({ type: "more" })}><ha-icon icon="mdi:dots-horizontal"></ha-icon><span>${t("Meer")}</span></a>
       </div>`}
       <button class=${classMap({ sbtn: true, on: srch })} title=${t("Zoeken")} @click=${toggleSearch}><img src=${icon(srch ? "close" : "search")} alt=""></button>
     </div>`;
@@ -871,6 +873,11 @@ class HacasaNova extends LitElement {
     if (this.config.music?.room === false || !muReady(this)) return null;
     return { name: t("Muziek"), icon: "mdi:music-box-multiple-outline", active: !this.settings && this.page === "muziek", go: () => { this.drawer = false; this.navFloor = null; this.goPath("__muziek__"); } };
   }
+  /** fork: the photo page in the room bar, like the Mediatheek (Settings → Home page → Photos → In the room bar) */
+  navPhotos() {
+    if (this.config.photos?.room === false || !phoReady(this)) return null;
+    return { name: t("Foto's"), icon: "mdi:image-multiple-outline", active: !this.settings && this.page === "fotos", go: () => { this.drawer = false; this.navFloor = null; this.goPath("__fotos__"); } };
+  }
   roomGrid(room, isPage) {
     if (!this.roomButtons()) return nothing;
     // label: "both" (icon + name, default), "name" or "icon" (the name as tooltip; a room without an icon keeps its name)
@@ -878,7 +885,7 @@ class HacasaNova extends LitElement {
     const btn = (ico, name, active, go, cls = "") => { const only = label === "icon" && ico;
       return html`<button class=${classMap({ pill: true, active, io: !!only, [cls]: !!cls })} title=${only ? name : nothing} aria-label=${name} @click=${go}>
         ${ico && label !== "name" ? html`<ha-icon icon=${ico}></ha-icon>` : nothing}${only ? nothing : html`<span>${name}</span>`}</button>`; };
-    const mvs = [this.navMedia(), this.navMusic()].filter(Boolean);   // fork: Mediatheek and Muziek as the last "rooms"
+    const mvs = [this.navMedia(), this.navMusic(), this.navPhotos()].filter(Boolean);   // fork: Mediatheek and Muziek as the last "rooms"
     return html`<div class=${classMap({ links: true, roomgrid: true, [size]: true })}>${this.rooms.map(r => btn(r.icon, r.name, room?.id === r.id, () => this.go(r)))}
       ${mvs.map(mv => btn(mv.icon, mv.name, mv.active, mv.go))}
       ${btn("mdi:dots-horizontal", t("Meer"), !!isPage && !mvs.some(m => m.active), () => { this.drawer = false; this.openPopup({ type: "more" }); }, "more")}
@@ -886,7 +893,7 @@ class HacasaNova extends LitElement {
   }
   renderLinks(room, isPage) {
     if (this.searchOpen && !this.drawer && !matchMedia("(max-width:900px)").matches) return html`<div class="links pill srch">${searchBar(this)}</div>`;
-    const mvs = [this.navMedia(), this.navMusic()].filter(Boolean);   // fork: Mediatheek and Muziek as the last "rooms"
+    const mvs = [this.navMedia(), this.navMusic(), this.navPhotos()].filter(Boolean);   // fork: Mediatheek and Muziek as the last "rooms"
     let more = html`<span class="sep"></span><a class=${classMap({ more: true, active: !!isPage && !mvs.some(m => m.active) })} @click=${() => { this.drawer = false; this.openPopup({ type: "more" }); }}>${t("Meer")}</a><a class=${classMap({ search: true, active: !!this.searchOpen })} title=${t("Zoeken")} @click=${() => { this.searchOpen = !this.searchOpen; if (!this.searchOpen) this.search = ""; }}><img class="ico" src=${icon("search")} alt=""></a>`;
     const groups = this.config.navMode === "floors" ? this.floorGroups : [];
     let homeLink = nothing;   // (the bar has its own home tab)
@@ -1078,6 +1085,13 @@ class HacasaNova extends LitElement {
     const m = muRoom(this);
     if (m.carousel) return html`${muMilk(this)}${m.title}${m.carousel}`;
     return html`${muMilk(this)}${m.title}
+      <div class="strip" @click=${this._stripTap} @pointerdown=${this._stripDown} @wheel=${this._stripWheel} @scroll=${this._stripScroll}>${this.stripRows(m.cards)}</div>${this.config.stripEdges === "shadow" ? this.stripFades() : nothing}${this.config.perfMode && this.config.stripEdges !== "shadow" ? html`<div class="pfade l"></div><div class="pfade r"></div>` : nothing}`;
+  }
+
+  /** fork: the photo page, laid out like the Mediatheek, see photolib.js */
+  renderPhotos() {
+    const m = photoRoom(this);
+    return html`${m.title}
       <div class="strip" @click=${this._stripTap} @pointerdown=${this._stripDown} @wheel=${this._stripWheel} @scroll=${this._stripScroll}>${this.stripRows(m.cards)}</div>${this.config.stripEdges === "shadow" ? this.stripFades() : nothing}${this.config.perfMode && this.config.stripEdges !== "shadow" ? html`<div class="pfade l"></div><div class="pfade r"></div>` : nothing}`;
   }
 

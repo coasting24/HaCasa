@@ -1,4 +1,5 @@
 // Notifications, energy statistics, alarm keypad and the idle screen.
+import { phoIdle } from "./photolib.js";
 import { t, tn, locale, hourLabel } from "./i18n.js";
 import { html, nothing } from "lit";
 import { num, relTime, clock } from "./util.js";
@@ -56,6 +57,7 @@ export function keypad(p, pop) {
 const playingMA = p => Object.values(p.hass.states).find(s => s.entity_id.startsWith("media_player.") && s.state === "playing" && s.attributes.app_id === "music_assistant" && s.attributes.active_queue) || null;
 
 export function idleScreen(p) {
+  const ph = phoIdle(p); if (ph && !(p.config.idleMilk && playingMA(p))) return ph;   // fork: the photo slideshow, unless MilkDrop has the music
   const w = p.home?.weather, h = p.home;
   // music plays on a Music Assistant player: MilkDrop Lite fills the screen, with the track and a small clock
   const ma = p.config.idleMilk && p.hass.user?.is_admin && !p.config.noMotion && !p.config.perfMode ? playingMA(p) : null;

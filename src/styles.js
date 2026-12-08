@@ -2,6 +2,7 @@ import { outsideStyles } from "./outside.js";
 import { situationStyles } from "./situation.js";
 import { mlibStyles } from "./medialib.js";
 import { muStyles } from "./musiclib.js";
+import { phoStyles } from "./photolib.js";
 import { eqStyles } from "./visualizer.js";
 import { css, unsafeCSS } from "lit";
 import { settingsStyles } from "./settings.js";
@@ -1040,6 +1041,7 @@ export const styles = css`
   ${unsafeCSS(situationStyles)}
   ${unsafeCSS(mlibStyles)}
   ${unsafeCSS(muStyles)}
+  ${unsafeCSS(phoStyles)}
   ${unsafeCSS(eqStyles)}
   ${unsafeCSS(extraStyles)}
   ${unsafeCSS(extra2Styles)}
