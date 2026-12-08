@@ -590,7 +590,7 @@ function player(p, np, where) {
   const id = np.id, len = String(np.name).length, btn = (icon, svc, tip, cls = "") => html`<button class=${cls} title=${tip} @click=${ev => { ev.stopPropagation(); p.call("media_player", svc, { entity_id: id }); }}><ha-icon icon=${icon}></ha-icon></button>`;
   return html`<div class="temp"><span>${t("Muziek")}</span><i class="dt"></i><span>${np.playing ? t("Speelt nu") : t("Gepauzeerd")}</span><i class="dt"></i><span>${target(p)?.name || ""}</span></div>
     ${keyed(nowImg(p, np) || "none", html`<i class=${classMap({ npc: true, muph: !nowImg(p, np) || BAD.has(nowImg(p, np)) })} style=${nowImg(p, np) && !BAD.has(nowImg(p, np)) ? `background-image:url("${nowImg(p, np)}")` : `--h:${hue(np.name)}`}></i>`)}
-    <h1 class=${classMap({ long: len > 24, xlong: len > 44, muq: !!queueId(p) })} title=${queueId(p) ? t("Wachtrij tonen") : ""} @click=${ev => { if (!queueId(p)) return; ev.stopPropagation(); set(p, { view: "queue", q: null, open: null, openItem: null, sel: null }); }}>${np.name}</h1>
+    <h1 class=${classMap({ long: len > 24, xlong: len > 44, xxlong: len > 64, muq: !!queueId(p) })} title=${queueId(p) ? `${np.name} · ${t("Wachtrij tonen")}` : np.name} @click=${ev => { if (!queueId(p)) return; ev.stopPropagation(); set(p, { view: "queue", q: null, open: null, openItem: null, sel: null }); }}>${np.name}</h1>
     <div class="sub">${[np.artist, np.albumName].filter(Boolean).join(" · ")}</div>
     <div class="muplay" @click=${ev => ev.stopPropagation()}>
       ${np.canShuffle ? modeBtn(p, np.shuffle ? "mdi:shuffle-variant" : "mdi:shuffle-disabled", np.shuffle ? t("Shuffle aan") : t("Shuffle uit"), !!np.shuffle, () => p.call("media_player", "shuffle_set", { entity_id: id, shuffle: !np.shuffle }).then(() => { QU.at = 0; p.requestUpdate(); })) : nothing}
@@ -800,6 +800,10 @@ export const muStyles = `
   .mutitle .muplay .mutl{flex:1;display:flex;align-items:center;gap:10px;margin-left:10px;min-width:160px}
   /* the picked item on the right: floats beside the title (bottom aligned), never moves it */
   .mutitle .muside{width:min(24vw,360px)}
+  /* long titles (podcast episodes run to 100 characters and more): smaller from 65 characters on and never more than three
+     lines, the whole title in the tooltip */
+  .title.mutitle h1{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+  .title.mutitle h1.xxlong{font-size:clamp(26px,2.7vw,40px);letter-spacing:-.8px;line-height:1.12}
   @media (min-width:1101px){ .title.mutitle{padding-right:calc(min(24vw,360px) + 40px)} .title.mutitle .muside{position:absolute;right:0;bottom:0} }
   @media (max-width:1100px) and (min-width:901px){ .title.mutitle .muside{width:300px;align-self:end} }
   @media (max-width:900px){ .title.mutitle .muside{width:auto;margin-top:18px} }
