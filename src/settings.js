@@ -3,7 +3,7 @@
 // The page is split into tabs (left) so each topic stays small.
 import { mediaCandidates } from "./medialib.js";
 import { muPlayers } from "./musiclib.js";
-import { phoReady, phoFolders } from "./photolib.js";
+import { phoReady, phoFolders, phoKeywords } from "./photolib.js";
 import { habitStatus } from "./habits.js";
 import { situationOf, SITUATION_LABEL } from "./situation.js";
 import { tickerCalendars } from "./extras2.js";
@@ -62,7 +62,7 @@ export function mergeConfig(...layers) {
 /** settings that only this fork has (not in the original HaCasa): their label gets a small "Fork" tag (in settings and
     setting forms only, never on the cards themselves), so it is clear what
     differs from Damian's version. Dutch keys, compared after translation; keep in step when a setting is added or upstreamed */
-const FORK_ONLY = ["Agenda in de meldingen", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Prestatiemodus", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen", "Media"];
+const FORK_ONLY = ["Agenda in de meldingen", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Prestatiemodus", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen", "Media", "Mappen", "Alleen met sterren", "Alleen met trefwoord"];
 /** fork settings already offered to the original as a pull request (still open): the label also gets a "PR #n" tag that
     links to it; drop an entry once the PR is merged or closed */
 const UPSTREAM_PR = { "Foto met licht aan": 257, "Effecten": 257, "Prestatiemodus": 275 };
@@ -260,7 +260,13 @@ export function renderSettings(p) {
         return sec(t("Foto's"), t("foto's uit de mediabronnen van Home Assistant (de map media, Immich, Synology, Google Foto's): kaart op de startpagina, eigen pagina met mappen, diavoorstelling"), html`
         ${field(t("Tonen"), check(ph.off !== true, v => setPh("off", v ? undefined : true)))}
         ${field(t("In de kamerbalk"), check(ph.room !== false, v => setPh("room", v ? undefined : false)), t("Foto's als laatste kamer in de balk met de kamers; anders via Meer"))}
-        ${field(t("Map"), html`<select @change=${e => setPh("folder", e.target.value || undefined)}><option value="" ?selected=${!ph.folder}>${t("alles")}</option>${dirs.map(f => html`<option value=${f.id} ?selected=${f.id === ph.folder}>${f.name}</option>`)}</select>`, t("waar de kaart en de slaapstand hun foto's vandaan halen, inclusief submappen"))}
+        ${(() => { const sel = ph.folders?.length ? ph.folders : ph.folder ? [ph.folder] : [], tog = id => { const l = sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]; set("photos", { ...ph, folder: undefined, folders: l.length ? l : undefined }); };
+          return field(t("Mappen"), dirs.length ? html`<div class="chips">${dirs.map(f => html`<button class=${sel.includes(f.id) ? "on" : ""} @click=${() => tog(f.id)}>${f.name}</button>`)}</div>` : html`<span class="mlnone">${t("open eerst de fotopagina")}</span>`,
+            t("waar de kaart en de slaapstand hun foto's vandaan halen, inclusief submappen; niets gekozen = alle bronnen")); })()}
+        ${field(t("Alleen met sterren"), html`<select @change=${e => setPh("stars", +e.target.value || undefined)}>${[0, 1, 2, 3, 4, 5].map(n => html`<option value=${n} ?selected=${(+ph.stars || 0) === n}>${n ? "★".repeat(n) + (n < 5 ? " " + t("of meer") : "") : t("alle foto's")}</option>`)}</select>`, t("voor de kaart en de slaapstand; de sterren uit Lightroom, Foto's, digiKam … (leest de fotogegevens)"))}
+        ${(() => { const kws = phoKeywords(), cur = ph.keyword || "";
+          return field(t("Alleen met trefwoord"), html`<select @change=${e => setPh("keyword", e.target.value || undefined)}><option value="" ?selected=${!cur}>${t("alle foto's")}</option>${(cur && !kws.includes(cur) ? [cur, ...kws] : kws).map(k => html`<option value=${k} ?selected=${k === cur}>${k}</option>`)}</select>`,
+            kws.length ? t("voor de kaart en de slaapstand; de trefwoorden die de gelezen foto's dragen") : t("nog geen trefwoorden gelezen: open een map op de fotopagina")); })()}
         ${field(t("Fotogegevens lezen"), check(ph.meta !== false, v => setPh("meta", v ? undefined : false)), t("datum, camera, plaats, trefwoorden en sterren uit EXIF, XMP en IPTC, om op te filteren; leest het begin van elke foto (128 KB) en onthoudt het in deze browser"))}
         ${field(t("Wisseltijd"), html`<input type="number" min="3" max="120" .value=${String(ph.interval || 8)} @change=${e => setPh("interval", +e.target.value && +e.target.value !== 8 ? Math.max(3, +e.target.value) : undefined)}>`, t("seconden per foto in de diavoorstelling"))}
         ${field(t("In de slaapstand"), check(!!ph.idle, v => setPh("idle", v || undefined)), (d.idleMinutes ?? 0) > 0 ? t("de diavoorstelling vult het slaapscherm, met een kleine klok; tik om te stoppen") : t("zet eerst ‘Slaapstand na’ bij Algemeen op een aantal minuten"))}`); })() : nothing}

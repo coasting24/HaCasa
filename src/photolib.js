@@ -231,9 +231,29 @@ export function photoRoom(p) {
   return { title, cards: [...folders, ...photos, ...more] };
 }
 
-/** home tile: a photo from the chosen folder (Settings → Photos → Folder), another one every 12 s, faded in over the card */
+/* the photos for the idle screen and the tile (Settings → Media → Photos): the chosen folders with their subfolders (none = all
+   sources; the older single `folder` still counts), and with a star or keyword filter only the photos whose details say so.
+   Those are read in the background, so the list grows while they arrive; the same list (same object) comes back while
+   nothing changed, so a running slideshow is not restarted */
+const CH = { sig: "", list: [] };
+export function chosen(p, max = 400) {
+  const ph = p.config.photos || {}, ids = ph.folders?.length ? ph.folders : ph.folder ? [ph.folder] : [null];
+  const seen = new Set(); let list = [];
+  for (const id of ids) for (const x of photosIn(p, id, max)) if (!seen.has(x.id)) { seen.add(x.id); list.push(x); }
+  const stars = +ph.stars || 0, kw = String(ph.keyword || "").trim().toLowerCase();
+  if ((stars || kw) && metaOn(p)) list = list.filter(x => { const m = photoMeta(p, x);
+    return !!m && (!stars || (m.rating || 0) >= stars) && (!kw || (m.keywords || []).some(k => String(k).toLowerCase() === kw)); });
+  list = list.slice(0, max);
+  const sig = max + ":" + list.map(x => x.id).join("|");
+  if (sig !== CH.sig) { CH.sig = sig; CH.list = list; }
+  return CH.list;
+}
+/** the keywords the photos read so far carry, most common first (for the settings) */
+export function phoKeywords() { return [...counted([...META.values()].flatMap(m => m?.keywords || [])).entries()].sort((a, b) => b[1] - a[1]).slice(0, 60).map(e => e[0]); }
+
+/** home tile: a photo from the chosen photos (Settings → Media → Photos), another one every 12 s, faded in over the card */
 export function phoCard(p) {
-  const list = photosIn(p, p.config.photos?.folder || null, 200); if (!list.length) return null;
+  const list = chosen(p, 200); if (!list.length) return null;
   const k = Math.floor(Date.now() / 12000), x = list[(k * 7919) % list.length], img = photoUrl(p, x.id);
   return html`<div class=${classMap({ card: true, mlib: true, phtile: true, solid: !!img })} ${pressDir(p, { tap: () => p.goPath("__fotos__") })}>
     ${img ? html`<div class="mlbg" style=${`background-image:url("${img}")`}></div>` : nothing}
@@ -251,10 +271,10 @@ export function phoFolders(p) {
   return out;
 }
 
-/** idle screen: the slideshow of the chosen folder, with the time; any touch wakes the panel */
+/** idle screen: the slideshow of the chosen photos, with the time; any touch wakes the panel */
 export function phoIdle(p) {
   if (!p.config.photos?.idle || p.config.photos?.off === true) return null;
-  const list = photosIn(p, p.config.photos?.folder || null, 400); if (!list.length) return null;
+  const list = chosen(p, 400); if (!list.length) return null;
   const clock = new Date().toLocaleTimeString(locale(), timeOpts());
   return html`<div class="idle phidle" @pointerdown=${() => p.wake()}>
     <hcn-slides class="saver" .hass=${p.hass} .items=${list} .start=${Math.floor(Math.random() * list.length)} .interval=${+(p.config.photos?.interval || 0) || 8} shuffle passive ?still=${!!p.config.perfMode || !!p.config.noMotion}></hcn-slides>
