@@ -15,3 +15,6 @@ dev/build/
 dist-dev/
 dist-fork/
 deploy.local.json
+
+playwright-report/
+test-results/
