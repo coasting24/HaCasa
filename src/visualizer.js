@@ -9,7 +9,8 @@
 // motion is off. Needs an admin (ingress sessions are admin only) and the plugin turned on; otherwise nothing is drawn
 // and the card keeps its icon (an element gets the attribute "live" once frames arrive).
 
-const SLUG_RE = /(^|_)music_assistant$/;
+// the Music Assistant app in any of its channels: stable, beta, nightly or the dev server (…_music_assistant_beta etc.)
+const SLUG_RE = /(^|_)music_assistant(_(beta|nightly|dev))?$/;
 const RATE = 44100, N = 1024;
 
 /* ---------- ingress: one session for the page, kept alive like HA's ingress panel does ---------- */
