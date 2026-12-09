@@ -9,7 +9,6 @@
 import { html, svg, nothing } from "lit";
 import { t } from "./i18n.js";
 import { cardCfg } from "./cards.js";
-import { forkTag } from "./settings.js";
 
 export const FX_KINDS = { glow: "Gloed (apparaat)", screen: "Scherm", waves: "Geluidsgolven", lamp: "Lamp", ring: "Bewegingsring" };
 const OFF = new Set(["off", "idle", "standby", "closed", "not_home", "finished", "ready", "stopped", "inactive", "docked", "unavailable", "unknown", "none", "", "0"]);
@@ -47,11 +46,49 @@ function effect(kind) {
   return svg`<circle class="lglow" r="52" fill="url(#hclfg)"></circle>`;
 }
 
+/* ---------- background modes ----------
+   A page's photo works in one of three ways (page settings → Background):
+   - "one": just the photo
+   - "time": a different photo per time of day (pc.times: [{ from: "07:00", image }]); the latest start before now wins,
+     and before the first start of the day the last one of the evening still holds
+   - "live": the lights-on photo and the effects above
+   Pages saved before the modes existed, with a lights-on photo or effects, count as "live". */
+export const bgMode = pc => pc?.bgMode || (pc?.imageLit || pc?.fx?.length ? "live" : "one");
+const mins = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ""); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+/** the photo for this moment in "time" mode, or null (another mode, or no time set yet) */
+export function timedImage(pc, d = new Date()) {
+  if (bgMode(pc) !== "time") return null;
+  const list = (pc.times || []).map(x => ({ image: x.image, m: mins(x.from) })).filter(x => x.image && x.m != null).sort((a, b) => a.m - b.m);
+  if (!list.length) return null;
+  const now = d.getHours() * 60 + d.getMinutes();
+  return (list.filter(x => x.m <= now).at(-1) || list.at(-1)).image;
+}
+
+/** page settings: the mode, then what that mode needs */
+export function bgEditor(p, pop, d, upd, baseUrl) {
+  const mode = bgMode(d), times = d.times || [];
+  const setTimes = list => upd({ times: list.length ? list : undefined }), patch = (i, k, v) => setTimes(times.map((x, j) => j === i ? { ...x, [k]: v || undefined } : x));
+  const modes = [["one", t("Eén foto")], ["time", t("Per tijdstip")], ["live", t("Licht en effecten")]];
+  const sub = mode === "time" ? t("een andere foto per moment van de dag; de foto hierboven geldt zolang er geen tijd is ingevuld")
+    : mode === "live" ? t("de foto komt tot leven: een tweede foto met de lampen aan en effecten bij apparaten") : t("altijd dezelfde foto");
+  return html`
+    <div class="form" style="margin-top:8px"><div class="f"><span>${t("Achtergrond")}<small>${sub}</small></span>
+      <div class="seg">${modes.map(([k, l]) => html`<button class=${mode === k ? "on" : ""} @click=${() => upd({ bgMode: k })}>${l}</button>`)}</div></div></div>
+    ${mode === "live" ? liveEditor(p, pop, d, upd, baseUrl) : nothing}
+    ${mode === "time" ? html`<div class="form lfxed">
+      ${times.map((x, i) => html`<div class="ltrow"><input type="time" .value=${x.from || ""} @change=${e => patch(i, "from", e.target.value)}>
+        <input type="text" .value=${x.image || ""} placeholder=${t("pad of URL, bv. /local/images/rooms/avond.jpg")} @change=${e => patch(i, "image", e.target.value.trim())}>
+        <button title=${t("Verwijderen")} @click=${() => setTimes(times.filter((_, j) => j !== i))}>×</button></div>`)}
+      <button class="addline" @click=${() => setTimes([...times, { from: ["07:00", "12:00", "18:00", "22:00"][times.length] || "" }])}>${t("+ tijdstip")}</button>
+    </div>` : nothing}`;
+}
+
 /** what goes inside the room's .bg: the lit photo and the effects */
 /** noLit: a photo of the home series that follows weather and time (homeMood) is shown, which the lit photo was not made
     for; the effects stay, as the series keeps the same view */
 export function liveLayer(p, room, baseUrl, { noLit = false } = {}) {
   const pc = p.pageCfg(room ? room.id : "home") || {};
+  if (bgMode(pc) !== "live") return nothing;
   const lit = room ? room.lightsOn > 0 : (p.home?.lightsOn?.length || 0) > 0;
   const fx = (pc.fx || []).map(f => ({ ...f, at: spot(f.at), kind: FX_KINDS[f.kind] ? f.kind : fxDefault(f.entity) })).filter(f => f.at && f.entity);
   const litUrl = noLit ? null : pc.imageLit;
@@ -65,6 +102,7 @@ export function liveLayer(p, room, baseUrl, { noLit = false } = {}) {
     </svg>` : nothing}`;
 }
 
+/** page settings: the lit photo, and the effects with a tap-to-place preview of the photo */
 /** where on the photo (in % of it) the card row lies on this screen: the photo fills the panel like background-size: cover,
     so a screen rectangle maps back onto it; an effect placed there glows behind the cards and is hardly seen */
 function coveredByCards(p, url) {
@@ -77,7 +115,6 @@ function coveredByCards(p, url) {
   return rr > l && b > t ? { l, t, w: rr - l, h: b - t } : null;
 }
 
-/** page settings: the lit photo, and the effects with a tap-to-place preview of the photo */
 export function liveEditor(p, pop, d, upd, baseUrl) {
   const fx = d.fx || [], setFx = list => upd({ fx: list.length ? list : undefined }), patch = (i, k, v) => setFx(fx.map((x, j) => j === i ? { ...x, [k]: v || undefined } : x));
   const hass = p.hass, label = id => { const r = hass.entities?.[id] || {}, area = hass.areas?.[r.area_id || hass.devices?.[r.device_id]?.area_id]?.name; return (hass.states[id]?.attributes.friendly_name || id) + (area ? ` · ${area}` : ""); };
@@ -96,8 +133,8 @@ export function liveEditor(p, pop, d, upd, baseUrl) {
   const place = ev => { if (picking == null) return; const b = ev.currentTarget.getBoundingClientRect(); const x = ((ev.clientX - b.left) / b.width * 100).toFixed(1), y = ((ev.clientY - b.top) / b.height * 100).toFixed(1);
     p.openPopup({ ...pop, draft: { ...d, fx: fx.map((f, j) => j === picking ? { ...f, at: `${x},${y}` } : f) }, fxPick: undefined }); };
   return html`
-    <div class="form" style="margin-top:8px"><label class="f"><span>${t("Foto met licht aan")}${forkTag(t("Foto met licht aan"))}<small>${t("dezelfde foto met de lampen aan; vervaagt erin zolang er in deze kamer licht brandt")}</small></span><input type="text" .value=${d.imageLit || ""} placeholder="/local/images/rooms/…-aan.jpg" @change=${e => upd({ imageLit: e.target.value || undefined })}></label></div>
-    <div class="prow" style="margin-top:18px"><span>${t("Effecten")}${forkTag(t("Effecten"))}</span><b>${t("{n} op de foto", { n: fx.length })}</b></div>
+    <div class="form" style="margin-top:8px"><label class="f"><span>${t("Foto met licht aan")}<small>${t("dezelfde foto met de lampen aan; vervaagt erin zolang er in deze kamer licht brandt")}</small></span><input type="text" .value=${d.imageLit || ""} placeholder="/local/images/rooms/…-aan.jpg" @change=${e => upd({ imageLit: e.target.value || undefined })}></label></div>
+    <div class="prow" style="margin-top:18px"><span>${t("Effecten")}</span><b>${t("{n} op de foto", { n: fx.length })}</b></div>
     <div class="form lfxed">
       ${baseUrl ? html`<div class=${picking != null ? "lfxprev pick" : "lfxprev"} @click=${place}><img src=${baseUrl} alt="">
         ${(c => c ? html`<b class="lfxcov" style=${`left:${c.l}%;top:${c.t}%;width:${c.w}%;height:${c.h}%`}><span>${t("achter de kaarten")}</span></b>` : nothing)(coveredByCards(p, baseUrl))}
@@ -131,14 +168,16 @@ export const liveStyles = `
   .popup .lfxprev img{display:block;max-width:100%;max-height:300px;width:auto;height:auto}
   .popup .lfxprev.pick{cursor:crosshair;outline:2px solid var(--accent, #f0a33a);outline-offset:-2px}
   .popup .lfxprev i{position:absolute;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);border:2px solid #fff;color:#fff;font:600 11px/18px -apple-system,system-ui,sans-serif;font-style:normal;text-align:center}
-  .popup .lfxprev .lfxcov{position:absolute;pointer-events:none;background:repeating-linear-gradient(135deg,rgba(0,0,0,.5) 0 8px,rgba(0,0,0,.36) 8px 16px);border-top:1px dashed rgba(255,255,255,.5);display:flex;align-items:flex-start;justify-content:center}
-  .popup .lfxprev .lfxcov span{margin-top:6px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:600 11px/1.2 -apple-system,system-ui,sans-serif;letter-spacing:.3px;line-height:1.2}
-  .popup .lfxprev i{cursor:grab;touch-action:none}
-  .popup .lfxprev i.drag{cursor:grabbing;transform:translate(-50%,-50%) scale(1.25)}
   .popup .lfxprev i.on{background:var(--accent, #f0a33a)}
   .popup .lfxhint{position:absolute;left:12px;bottom:12px;padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;line-height:1.3}
   .popup .lfxrow{display:grid;grid-template-columns:22px minmax(0,1.4fr) minmax(140px,1fr) max-content 36px;gap:8px;align-items:center}
   .popup .lfxed .addline{align-self:flex-start;border:0;border-radius:var(--r-sm);background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:12px;font-weight:700;padding:9px 12px;cursor:pointer}
+  .popup .lfxprev .lfxcov{position:absolute;pointer-events:none;background:repeating-linear-gradient(135deg,rgba(0,0,0,.5) 0 8px,rgba(0,0,0,.36) 8px 16px);border-top:1px dashed rgba(255,255,255,.5);display:flex;align-items:flex-start;justify-content:center}
+  .popup .lfxprev .lfxcov span{margin-top:6px;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:600 11px/1.2 -apple-system,system-ui,sans-serif;letter-spacing:.3px;line-height:1.2}
+  .popup .lfxprev i{cursor:grab;touch-action:none}
+  .popup .lfxprev i.drag{cursor:grabbing;transform:translate(-50%,-50%) scale(1.25)}
+  .popup .ltrow{display:grid;grid-template-columns:120px minmax(0,1fr) 36px;gap:8px;align-items:center}
+  .popup .ltrow button{height:36px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:13px;cursor:pointer}
   .popup .lfxrow>b{font-size:12px;opacity:.6;text-align:center}
   .popup .lfxrow button{height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:inherit;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
   .popup .lfxrow button.on{background:var(--accent, #f0a33a);color:#1d1d1f;border-color:transparent}

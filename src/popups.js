@@ -1,7 +1,4 @@
 // Popup renderers. `pop` is the panel's open popup descriptor {type, ...}; `p` the panel.
-import { mlibReady, mlibHelp } from "./medialib.js";
-import { muReady, muSpeakers, muPlaylists } from "./musiclib.js";
-import { phoReady } from "./photolib.js";
 import { diagReport } from "./diag.js";
 import { leavingPopup, coversPopup, nightDefault } from "./situation.js";
 import { airflowControls } from "./climate-airflow.js";
@@ -10,7 +7,10 @@ import { html, nothing } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { icon, isOn, unavailable, num, relTime, shortDate, domain, atHome } from "./util.js";
 import { name, deviceName } from "./model.js";
-import { PAGES, SENSOR_PAGE_SETTINGS, SENSOR_PAGE_DOMAINS, sensorPageDefaultIds } from "./pages.js";
+import { mlibHelp } from "./integrations/medialib.js";
+import { muSpeakers, muPlaylists } from "./integrations/musiclib.js";
+import { PAGES, SENSOR_PAGE_SETTINGS, SENSOR_PAGE_DOMAINS, sensorPageDefaultIds, libHidden } from "./pages.js";
+import { bgEditor } from "./livephoto.js";
 import { keypad, bars } from "./extras.js";
 import { eventDate, eventWhen, timeline, applianceState } from "./extras2.js";
 import { wasteColor, wasteWhen, condText, condIcon, condSvg, label, camStream, attFilter, ATT_FILTERS, mediaView , lightCaps, batteryOf, groupMembers, groupKind, groupCaps, cardType, anyIco, cardCfg, guardSwitch } from "./cards.js";
@@ -21,7 +21,6 @@ import { pillEditor, pillList, pillMatches } from "./pills.js";
 import { headerSensorFields } from "./header-settings.js";
 import { diaryPopup } from "./diary.js";
 import { timelinePopup } from "./timetravel.js";
-import { liveEditor } from "./livephoto.js";
 import { dragRows } from "./drag.js";
 import { defaultsForm, DEFAULT_TYPES } from "./defaults.js";
 import { LANGUAGES } from "./i18n.js";
@@ -268,7 +267,7 @@ function haCamPlayer(p) {
 /** what the More menu offers: edit this page, the overview pages, the user's own links, Home Assistant and settings (popup and phone drawer) */
 export const moreItems = p => [
   ...(canEdit(p) && p.page === "sensoren" ? [{ label: t("Sensoren bewerken"), sub: t("sensoren toevoegen of verbergen"), icon: "mdi:pencil-outline", wide: true, action: () => p.openPopup({ type: "sensorPageSettings" }) }] : []),
-  ...(canEdit(p) && !p.page && !p.settings ? [{ label: p.room ? t("Kamer bewerken") : t("Startpagina bewerken"), sub: t("kaarten toevoegen, verbergen en ordenen"), icon: "mdi:pencil-outline", wide: true, action: () => p.startEdit(p.room?.id || "home") }] : []), ...Object.entries(PAGES).filter(([k]) => (k !== "mediatheek" || (mlibReady(p) && !p.navMedia?.())) && (k !== "muziek" || (muReady(p) && !p.navMusic?.())) && (k !== "fotos" || (phoReady(p) && !p.navPhotos?.()))).map(([k, v]) => ({ key: k, label: t(v.label), sub: t(v.sub), icon: v.icon, path: "__" + k + "__" })), ...(p.config.more || []), { label: t("Tijdreis"), sub: t("de laatste 24 uur als tijdlijn"), icon: "mdi:history", action: () => p.openPopup({ type: "timeline" }) }, { label: t("Home Assistant"), sub: t("Instellingen"), icon: "mdi:cog-outline", path: "/config" }, { label: t("Profiel"), sub: t("gebruiker en thema"), icon: "mdi:account-circle-outline", path: "/profile" }, { key: "settings", label: t("HaCasa instellingen"), sub: t("kamers, kaarten, foto's"), icon: "mdi:tune", path: "__settings__" }];
+  ...(canEdit(p) && !p.page && !p.settings ? [{ label: p.room ? t("Kamer bewerken") : t("Startpagina bewerken"), sub: t("kaarten toevoegen, verbergen en ordenen"), icon: "mdi:pencil-outline", wide: true, action: () => p.startEdit(p.room?.id || "home") }] : []), ...Object.entries(PAGES).filter(([k]) => !libHidden(p, k)).map(([k, v]) => ({ key: k, label: t(v.label), sub: t(v.sub), icon: v.icon, path: "__" + k + "__" })), ...(p.config.more || []), { label: t("Tijdreis"), sub: t("de laatste 24 uur als tijdlijn"), icon: "mdi:history", action: () => p.openPopup({ type: "timeline" }) }, { label: t("Home Assistant"), sub: t("Instellingen"), icon: "mdi:cog-outline", path: "/config" }, { label: t("Profiel"), sub: t("gebruiker en thema"), icon: "mdi:account-circle-outline", path: "/profile" }, { key: "settings", label: t("HaCasa instellingen"), sub: t("kamers, kaarten, foto's"), icon: "mdi:tune", path: "__settings__" }];
 
 const ONE_ENTITY = ["switch", "fan", "lock", "vacuum", "humidifier", "cover", "climate", "sensor"];
 export function renderPopup(p, pop) {
@@ -378,6 +377,9 @@ export function renderPopup(p, pop) {
         ${pop.history === undefined || pop.history === null && !pop.loaded ? html`<div class="skel" aria-label=${t("Laden…")}><i class="tl"></i></div>` : timeline(pop.history, pop.kind)}`);
     }
     case "agenda": return agendaPopup(p, pop, UI());
+    case "mupl": return wrap(t("Muziek"), t("Aan playlist"), pop.item ? `${pop.item.name}${pop.item.artist ? " · " + pop.item.artist : ""}` : "", muPlaylists(p, pop.item));
+    case "muspk": return wrap(t("Muziek"), t("Speakers"), t("tik op een speaker om daar af te spelen; met de schakel koppel je speakers aan elkaar"), muSpeakers(p));
+    case "mlhelp": return wrap(t("Mediatheek"), t("Bronnen en integraties"), t("wat herkend wordt en wat je ervoor nodig hebt; een vinkje: nu gevonden"), mlibHelp(p));
     case "birthdays": return wrap(t("Verjaardagen"), (p.birthdayEvents || []).find(ev => ev.end > new Date())?.summary || t("Niets gepland"), "", html`
       <ul>${(p.birthdayEvents || []).filter(ev => ev.end > new Date()).map(ev => li("mdi:cake-variant-outline", ev.summary, eventDate(ev)))}</ul>`);
     case "appliance": {
@@ -512,7 +514,7 @@ export function renderPopup(p, pop) {
           ${field(t("Luchtvochtigheid"), select(hass, "sensor", d.humidity, v => upd({ humidity: v || undefined }), { none: true, empty: isHome ? t("gemiddelde van de kamers") : t("automatisch (sensoren in de kamer)"), filter: s => s.attributes.device_class === "humidity" }))}`}
           ${headerSensorFields(p, d.headerSensors, sensors => upd({ headerSensors: sensors }))}
         </div>
-        ${liveEditor(p, pop, d, upd, p.bgUrl(isHome ? null : r))}
+        ${bgEditor(p, pop, d, upd, p.bgUrl(isHome ? null : r))}
         <div class="prow" style="margin-top:18px"><span>${t("Kaarten")}</span><b>${t("{a} van {b} zichtbaar", { a: all.length - hid.size, b: all.length })}</b></div>
         <ul class="plist" data-drag>${all.map((c, i) => html`<li data-k=${c.key} class=${[hid.has(c.key) ? "off" : "", pop.drag === c.key ? "drag" : ""].join(" ")}><span class="grip" title=${t("Sleep om te verplaatsen")} @pointerdown=${ev => drag(ev, c.key)}><ha-icon icon="mdi:drag"></ha-icon></span><div>${c.label}<small>${c.key.includes(".") || c.key.startsWith("device:") ? c.key : ""}</small></div>
           <span class="btns"><button title=${hid.has(c.key) ? t("Tonen") : t("Verbergen")} @click=${() => upd({ hidden: hid.has(c.key) ? d.hidden.filter(k => k !== c.key) : [...d.hidden, c.key] })}><ha-icon icon=${hid.has(c.key) ? "mdi:eye-outline" : "mdi:eye-off-outline"}></ha-icon></button><button title=${t("Omhoog")} ?disabled=${i === 0} @click=${() => move(i, -1)}>↑</button><button title=${t("Omlaag")} ?disabled=${i === all.length - 1} @click=${() => move(i, 1)}>↓</button></span></li>`)}
@@ -528,7 +530,7 @@ export function renderPopup(p, pop) {
         ${pillEditor(p, pop, key, d, upd)}
         <div class="modes n3" style="margin-top:18px">
           <button class="on" @click=${async () => { if (isHome) { const hm = { ...(p.userConfig?.home || {}), temperature: d.temperature, humidity: d.humidity, headerSensors: d.headerSensors }; if (hm.temperature !== p.userConfig?.home?.temperature || hm.humidity !== p.userConfig?.home?.humidity || JSON.stringify(hm.headerSensors) !== JSON.stringify(p.userConfig?.home?.headerSensors)) await p.saveUser({ home: hm }); }
-            p.savePage(key, { title: d.title, image: d.image, imageLit: d.imageLit, fx: (d.fx || []).filter(f => f.entity && f.at).length ? d.fx.filter(f => f.entity && f.at) : undefined, temperature: isHome ? undefined : d.temperature, humidity: isHome ? undefined : d.humidity, headerSensors: isHome ? undefined : d.headerSensors, lines: (d.lines || []).filter(l => l.text).length ? d.lines.filter(l => l.text) : undefined, hidden: d.hidden.length ? d.hidden : undefined, order: d.order.length ? d.order : undefined, ticker: Object.values(d.ticker).some(v => v === false) ? Object.fromEntries(Object.entries(d.ticker).filter(([, v]) => v === false)) : undefined, tickerSkip: d.tickerSkip.length ? d.tickerSkip : undefined, tickerWhen: d.tickerWhen, add: d.add, keep: d.keep, pills: d.pills }); }}>${t("Opslaan")}</button>
+            p.savePage(key, { title: d.title, image: d.image, bgMode: d.bgMode, times: (d.times || []).filter(x => x.from && x.image).length ? d.times.filter(x => x.from && x.image) : undefined, imageLit: d.imageLit, fx: (d.fx || []).filter(f => f.entity && f.at).length ? d.fx.filter(f => f.entity && f.at) : undefined, temperature: isHome ? undefined : d.temperature, humidity: isHome ? undefined : d.humidity, headerSensors: isHome ? undefined : d.headerSensors, lines: (d.lines || []).filter(l => l.text).length ? d.lines.filter(l => l.text) : undefined, hidden: d.hidden.length ? d.hidden : undefined, order: d.order.length ? d.order : undefined, ticker: Object.values(d.ticker).some(v => v === false) ? Object.fromEntries(Object.entries(d.ticker).filter(([, v]) => v === false)) : undefined, tickerSkip: d.tickerSkip.length ? d.tickerSkip : undefined, tickerWhen: d.tickerWhen, add: d.add, keep: d.keep, pills: d.pills }); }}>${t("Opslaan")}</button>
           <button @click=${() => p.savePage(key, null)}>${t("Herstel")}</button>
           <button data-close>${t("Annuleren")}</button></div></div>`;
     }
@@ -563,8 +565,6 @@ export function renderPopup(p, pop) {
             <span></span>
             <button class="on" @click=${() => last ? p.finishWizard(d) : goStep(step + 1)}>${last ? t("Klaar") : t("Volgende")}</button></div></div></div>`;
     }
-    case "mupl": return wrap(t("Muziek"), t("Aan playlist"), pop.item ? `${pop.item.name}${pop.item.artist ? " · " + pop.item.artist : ""}` : "", muPlaylists(p, pop.item));
-    case "muspk": return wrap(t("Muziek"), t("Speakers"), t("tik op een speaker om daar af te spelen; met de schakel koppel je speakers aan elkaar"), muSpeakers(p));
     case "diag": {   // fork: the diagnostics report, made once per opening, shown so it can be read before it is shared
       if (pop.text == null && !pop.busy) { pop.busy = true; diagReport(p).catch(e => "failed: " + (e?.message || e)).then(text => { if (p.popup === pop) p.openPopup({ ...pop, text, busy: false }); }); }
       const copy = async () => { try { await navigator.clipboard.writeText(pop.text); p.showToast(t("Gekopieerd"), 2000, "ok"); } catch { const ta = p.renderRoot.querySelector(".diagtxt"); ta?.select(); p.showToast(t("Kopiëren lukte niet: selecteer de tekst zelf")); } };
@@ -572,7 +572,6 @@ export function renderPopup(p, pop) {
         html`<textarea class="diagtxt" readonly style="width:100%;box-sizing:border-box;min-height:300px;font:12px/1.45 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.25);color:inherit;border:0;border-radius:12px;padding:12px;resize:vertical">${pop.text ?? t("Bezig…")}</textarea>
           <div class="modes n2" style="margin-top:12px"><button class="on" ?disabled=${pop.text == null} @click=${copy}>${t("Kopiëren")}</button><button ?disabled=${pop.text == null} @click=${() => p.openPopup({ type: "diag" })}>${t("Opnieuw")}</button></div>`, "wide");
     }
-    case "mlhelp": return wrap(t("Mediatheek"), t("Bronnen en integraties"), t("wat herkend wordt en wat je ervoor nodig hebt; een vinkje: nu gevonden"), mlibHelp(p));
     case "confirm":
       return html`<div class="popup"><h2>${pop.title || t("Bevestigen")} ${hbtns(p, pop)}</h2><div class="big">${pop.big}</div><div class="sub confirm-text">${pop.sub || ""}</div>
         <div class="modes n2"><button class="on" @click=${async () => { p.popup = null; try { await pop.ok(); } catch {} }}>${pop.okLabel || t("Ja")}</button>${pop.alt ? html`<button @click=${() => { p.popup = null; pop.alt.go(); }}>${pop.alt.label}</button>` : html`<button data-close>${t("Annuleren")}</button>`}</div></div>`;

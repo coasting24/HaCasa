@@ -10,6 +10,9 @@ import { spark } from "./extras3.js";
 import { name, deviceName } from "./model.js";
 import { pendingUpdates, installUpdate } from "./features.js";
 import { pickNet, netCard, etaText } from "./extras3.js";
+import { MEDIA_PAGE } from "./integrations/medialib.js";
+import { MUSIC_PAGE } from "./integrations/musiclib.js";
+import { PHOTO_PAGE } from "./integrations/photolib.js";
 
 export const PAGES = {
   automatiseringen: { label: t("Automatiseringen"), sub: t("aan, uit en fouten"), icon: "mdi:robot-outline", ha: "/config/automation/dashboard" },
@@ -17,10 +20,17 @@ export const PAGES = {
   energie: { label: t("Energie"), sub: t("verbruik en opwek"), icon: "mdi:lightning-bolt-outline", ha: "/energy" },
   beveiliging: { label: t("Beveiliging"), sub: t("alarm, camera's, deuren en sloten"), icon: "mdi:shield-home-outline", ha: null },
   systeem: { label: "Systeem", sub: "server, updates, netwerk", icon: "mdi:server-outline", ha: "/config/system" },
-  mediatheek: { label: t("Mediatheek"), sub: t("films en series van je mediaserver"), icon: "mdi:movie-open-outline", ha: null },   // fork: only listed when there is a media source (moreItems)
-  muziek: { label: t("Muziek"), sub: t("je muziekbibliotheek via Music Assistant"), icon: "mdi:music-box-multiple-outline", ha: null },   // fork: only listed with a Music Assistant player (moreItems)
-  fotos: { label: t("Foto's"), sub: t("je foto's uit de mediabronnen van Home Assistant"), icon: "mdi:image-multiple-outline", ha: null },   // fork: only listed when a media source has pictures (moreItems)
+  muziek: { label: t("Muziek"), sub: t("je muziekbibliotheek via Music Assistant"), icon: "mdi:music-box-multiple-outline", ha: null },   // only listed with a Music Assistant player (LIB_PAGES)
+  fotos: { label: t("Foto's"), sub: t("je foto's uit de mediabronnen van Home Assistant"), icon: "mdi:image-multiple-outline", ha: null },   // only listed when a media source has pictures (LIB_PAGES)
+  mediatheek: { label: t("Mediatheek"), sub: t("films en series van je mediaserver"), icon: "mdi:movie-open-outline", ha: null },   // only listed when there is a media source (LIB_PAGES)
 };
+
+/** pages of their own from integrations (src/integrations/), drawn by the panel like a room: each says whether it has
+ *  anything to show (ready), whether it sits in the room bar (inBar, else under More), its backdrop (bg) and its body
+ *  (room: a title block and the cards for the strip). A function, so the list is read at render time */
+export const LIB_PAGES = () => [MEDIA_PAGE, MUSIC_PAGE, PHOTO_PAGE];
+/** a library page that is not shown under More: nothing to show, or already in the room bar */
+export const libHidden = (p, key) => { const lp = LIB_PAGES().find(x => x.key === key); return !!lp && (!lp.ready(p) || lp.inBar(p)); };
 
 const sec = (title, cards, meta = "") => cards.length ? html`<section class="sec"><h3>${title}${meta ? html`<b>${meta}</b>` : nothing}</h3><div class="cgrid">${cards}</div></section>` : nothing;
 /** a plain card: name, state, optional label and icon */

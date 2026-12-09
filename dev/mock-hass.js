@@ -180,6 +180,14 @@ export function makeHass(onChange) {
   add("sensor.p1_power", null, "412", { friendly_name: "Power", unit_of_measurement: "W" });
   add("sensor.p1_energy_today", null, "6.8", { unit_of_measurement: "kWh" });
   add("automation.night_mode", null, "unavailable", { friendly_name: "Night mode" });
+  // the media library (integrations/medialib.js): a sensor in the Upcoming Media Card format with invented titles; the first
+  // entry holds the card defaults, posters and backdrops are drawn SVGs
+  { const art = (txt, hue, w, h) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${hue},55%,42%)'/><stop offset='1' stop-color='hsl(${hue + 50},60%,16%)'/></linearGradient></defs><rect width='${w}' height='${h}' fill='url(#g)'/><text x='50%' y='54%' font-family='sans-serif' font-size='${w / 9}' fill='rgba(255,255,255,.8)' text-anchor='middle'>${txt}</text></svg>`);
+    const titles = [["The Lighthouse Keeper", 2026, "Drama, Mystery", 118, 7.4], ["Paper Satellites", 2025, "Science Fiction", 131, 7.9], ["Slow Weather", 2026, "Comedy", 96, 6.8],
+      ["Northern Lines", 2024, "Thriller", 109, 7.1], ["Glasshouse", 2025, "Drama", 124, 8.2], ["Harbour Lights", 2026, "Animation, Family", 88, 7.6]];
+    const data = [{ title_default: "$title", line1_default: "$release" }, ...titles.map(([title, release, genres, runtime, rating], i) => ({ title, release, genres, runtime, rating,
+      summary: "An invented film for the dev preview.", poster: art(title.split(" ").pop(), i * 55, 300, 450), fanart: art("", i * 55 + 20, 1600, 900) }))];
+    add("sensor.mock_recently_added_movies", null, String(titles.length), { friendly_name: "Recently added movies", data }); }
 
   const todoItems = [{ uid: "1", summary: "Milk", status: "needs_action" }, { uid: "2", summary: "Coffee beans", status: "needs_action" }, { uid: "3", summary: "Bread", status: "completed" }, { uid: "4", summary: "Olive oil", status: "needs_action" }, { uid: "5", summary: "Apples", status: "needs_action" }];
   const bumpTodo = () => { states["todo.shopping_list"] = { ...states["todo.shopping_list"], state: String(todoItems.filter(x => x.status !== "completed").length), last_updated: now() }; };
@@ -264,7 +272,7 @@ export function makeHass(onChange) {
         return Promise.resolve({ [id]: [0, 1.5, 3, 4.2, 6, 7.1, 9, 9.8].map((h, i) => ({ s: "heat", a: { hvac_action: i % 2 ? "idle" : "heating" }, lu: (st + h * 3600000) / 1000 })).filter(x => x.lu * 1000 < now) }); }
       if (msg.type === "history/history_during_period") { const now = Date.now(); return Promise.resolve({ [msg.entity_ids[0]]: [3, 5, 8, 13].flatMap(h => [{ s: "on", lu: (now - h * 3600000) / 1000 }, { s: "off", lu: (now - h * 3600000 + (h === 8 ? 150 : 35) * 60000) / 1000 }]) }); }
       if (msg.type === "recorder/statistics_during_period") { const h = new Date().getHours(); const start = new Date(); start.setHours(0, 0, 0, 0); return Promise.resolve({ [msg.statistic_ids[0]]: Array.from({ length: h + 1 }, (_, i) => ({ start: new Date(start.getTime() + i * 36e5).toISOString(), change: +(0.1 + Math.abs(Math.sin(i / 3)) * 0.9).toFixed(2) })) }); }
-      // Music Assistant (fork music page): a small invented library, covers as coloured SVGs
+      // Music Assistant (integrations/musiclib.js): a small invented library, covers as coloured SVGs
       if (msg.type === "config/entity_registry/get") return Promise.resolve(entities[msg.entity_id] || {});
       if (msg.type === "call_service" && msg.domain === "music_assistant") {
         const cover = (n, h) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='hsl(${h} 60% 55%)'/><stop offset='1' stop-color='hsl(${h + 60} 50% 22%)'/></linearGradient></defs><rect width='300' height='300' fill='url(#g)'/><circle cx='150' cy='150' r='70' fill='none' stroke='rgba(255,255,255,.35)' stroke-width='14'/><text x='24' y='270' font-family='Helvetica' font-size='30' font-weight='700' fill='white'>${n}</text></svg>`);

@@ -1,5 +1,5 @@
-// fork: the photo collection: pictures from Home Assistant's media sources as a page of its own (Meer → Foto's, or in the room
-// bar), a home tile and a slideshow (also on the idle screen). Laid out like the Mediatheek and Muziek: the picked photo as the
+// The photo collection: pictures from Home Assistant's media sources as a page of its own (in the room bar or under
+// More), a home tile and a slideshow (also on the idle screen). Laid out like the media library: the picked photo as the
 // page background, the folder as the big title, its subfolders and photos as cards in the strip.
 // Everything goes through Home Assistant, no own connection:
 //  · media_source/browse_media on the sources that hold pictures: the media folder ("My media", /media), Immich, Synology
@@ -10,8 +10,8 @@
 import { html, nothing, LitElement, css } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { keyed } from "lit/directives/keyed.js";
-import { t, tn, locale, timeOpts } from "./i18n.js";
-import { pressDir, ico } from "./cards.js";
+import { t, tn, locale, timeOpts } from "../i18n.js";
+import { pressDir, ico } from "../cards.js";
 import { parseMeta, km } from "./photometa.js";
 
 /** sources that hold pictures (the domain in media-source://<domain>); cameras, TTS, radio and video libraries are left out */
@@ -388,6 +388,13 @@ export const phoStyles = `
   .idle.phidle hcn-slides.saver{position:absolute;inset:0;z-index:0;pointer-events:none}
   .idle.phidle>:not(hcn-slides){position:relative;z-index:1;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 `;
+
+/** the page as the panel lists it (LIB_PAGES in pages.js): in the room bar unless turned off, else under More; the picked
+ *  photo as the page's photo */
+export const PHOTO_PAGE = {
+  key: "fotos", icon: "mdi:image-multiple-outline", name: () => t("Foto's"),
+  ready: phoReady, inBar: p => p.config.photos?.room !== false, bg: photoBg, room: photoRoom,
+};
 
 /** fork: for the diagnostics report (diag.js): what the photo part sees, with no folder names, keywords or ids */
 export function phoDiag(p) {

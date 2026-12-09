@@ -2,9 +2,9 @@
 // chat when something does not show up. Meant to be shared in public, so it holds no names, addresses, entity ids, config
 // entry ids, folder names or keywords: only versions, counts, yes/no and the kinds of source; error texts are scrubbed.
 import { VERSION, SUFFIX, BUILT, COMMIT } from "./util.js";
-import { muDiag } from "./musiclib.js";
-import { phoDiag } from "./photolib.js";
-import { mlibDiag } from "./medialib.js";
+import { muDiag } from "./integrations/musiclib.js";
+import { phoDiag } from "./integrations/photolib.js";
+import { mlibDiag } from "./integrations/medialib.js";
 
 /** error texts can carry addresses or ids: those are replaced */
 const scrub = s => String(s ?? "")

@@ -1,4 +1,4 @@
-// fork: what a photo says about itself, read from the start of the file (the first 128 KB, fetched with a Range request):
+// What a photo says about itself, read from the start of the file (the first 128 KB, fetched with a Range request):
 //  · EXIF: when it was taken, camera, lens, aperture, shutter, ISO, focal length, GPS position
 //  · XMP (Capture One, Lightroom, darktable, digiKam …): keywords, rating, colour label, title, description, place
 //  · IPTC (older tools, in the Photoshop block): keywords, title, caption, city, country

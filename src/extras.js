@@ -1,10 +1,10 @@
 // Notifications, energy statistics, alarm keypad and the idle screen.
-import { phoIdle } from "./photolib.js";
 import { t, tn, locale, hourLabel } from "./i18n.js";
 import { html, nothing } from "lit";
 import { num, relTime, clock } from "./util.js";
 import { condText, condIcon } from "./cards.js";
 import "./visualizer.js";
+import { phoIdle } from "./integrations/photolib.js";
 
 /* ---------- persistent notifications (live subscription) ---------- */
 /** Home Assistant sends the full set once ("current"), then only what changed ("added", "updated", "removed"),

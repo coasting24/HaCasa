@@ -1,7 +1,4 @@
 // Card renderers. Each returns a lit template. `p` is the panel (for hass, popups, services).
-import { mlibReady, mlibCard } from "./medialib.js";
-import { muReady, muCard } from "./musiclib.js";
-import { phoReady, phoCard } from "./photolib.js";
 import { ACTION_CARD_PREFIX, ACTION_CARD_ICON, actionCall } from "./action-card.js";
 import { t, locale, timeOpts, getLang } from "./i18n.js";
 import { html, nothing } from "lit";
@@ -10,6 +7,9 @@ import { classMap } from "lit/directives/class-map.js";
 import { icon, isOn, unavailable, num, relTime, shortDate, sinceText, domain } from "./util.js";
 import { name, deviceName } from "./model.js";
 import { washDataQuiet } from "./integrations/washdata.js";
+import { mlibReady, mlibCard } from "./integrations/medialib.js";
+import { muReady, muCard } from "./integrations/musiclib.js";
+import { phoReady, phoCard } from "./integrations/photolib.js";
 import { applianceState, applianceEnd, eventDate, eventWhen, nextEvent } from "./extras2.js";
 import { spark } from "./extras3.js";
 import { tw, motionOn } from "./motion.js";

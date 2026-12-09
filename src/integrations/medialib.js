@@ -1,16 +1,18 @@
 // "New in the library": recently added movies and series from a media server, as a home tile and a page of its own
-// (Meer → Mediatheek). Two kinds of source:
+// (in the room bar or under More). Two kinds of source:
 //  · sensors in the Upcoming Media Card format (Emby, Plex, Sonarr/Radarr, mediarr …): attribute `data`, a list (or its JSON text)
 //    whose first entry holds only the card defaults and every further entry one title with title, release, genres, studio,
 //    runtime, rating, summary, poster, fanart, trailer, deep_link
 //  · JellyHA (the Jellyfin integration from HACS): its websocket command jellyha/get_latest_items, newest movies and episodes,
 //    with image addresses signed by Home Assistant (no mixed content on an https HA)
-// Which sources: Settings → Home page → "New in the library" (config.media.sensors); unset = all.
+//  · the core Plex integration, through media browsing
+// Which sources: Settings → Media → Media library (config.media.sensors); unset = all.
+// Everything library-specific lives in this file; the panel only lists MEDIA_PAGE among its pages (LIB_PAGES).
 import { html, nothing } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { keyed } from "lit/directives/keyed.js";
-import { t } from "./i18n.js";
-import { pressDir, ico } from "./cards.js";
+import { t } from "../i18n.js";
+import { pressDir, ico } from "../cards.js";
 
 /** file names as titles ("Pop_Around_the_Clock-Muse__Simulation_Theory-1164980229") read as words: underscores to spaces,
  *  a trailing id number dropped; titles that already have spaces stay as they are */
@@ -228,7 +230,7 @@ const hay = x => [x.title, x.series, x.release, x.genres, x.number].filter(Boole
 const passes = (f, e) => { const v = f.view || "all", q = String(f.q || "").trim().toLowerCase();
   return (v === "all" || (v === "new" && isNew(e.x)) || (v === "unseen" && e.x.played === false) || (v === "fav" && e.x.fav) || v === `src:${e.gi}`) && (!f.genre || genresOf(e.x).includes(f.genre))
     && (!q || q.split(/\s+/).every(w => hay(e.x).includes(w))); };
-/* fork: how many of the main views fit in the pill (like the music bar): one fewer while it overflows, again from the start
+/* how many of the main views fit in the pill (like the music bar): one fewer while it overflows, again from the start
    when the width changes */
 function fitBar(p, n) {
   p.updateComplete.then(() => {
@@ -385,6 +387,12 @@ export const mlibStyles = `
   .mltitle .mlfilt .mlgen .dd{opacity:.7}
   .mltitle .mlfilt .mlgen select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font:inherit}
 `;
+
+/** the page as the panel lists it (LIB_PAGES in pages.js): in the room bar unless turned off, else under More */
+export const MEDIA_PAGE = {
+  key: "mediatheek", icon: "mdi:movie-open-outline", name: () => t("Mediatheek"),
+  ready: mlibReady, inBar: p => p.config.media?.room !== false, bg: mlibBg, room: mlibRoom,
+};
 
 /** fork: for the diagnostics report (diag.js): which kinds of source were found and how many titles each, no names or ids */
 export function mlibDiag(p) {

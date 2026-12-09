@@ -2,9 +2,6 @@ import { birthdayDays } from "./extras2.js";
 // Settings page: edits a draft of the config and stores it per user with Home Assistant's
 // frontend user-data storage (frontend/set_user_data). config.json stays the base; user data overrides it.
 // The page is split into tabs (left) so each topic stays small.
-import { mediaCandidates } from "./medialib.js";
-import { muPlayers } from "./musiclib.js";
-import { phoReady, phoFolders, phoKeywords } from "./photolib.js";
 import { habitStatus } from "./habits.js";
 import { situationOf, SITUATION_LABEL } from "./situation.js";
 import { tickerCalendars } from "./extras2.js";
@@ -15,6 +12,9 @@ import { domain, slug, roomSlug, SUFFIX, VERSION, buildLabel } from "./util.js";
 import { QUICK_TYPES, QUICK_DOMAINS, triggerCandidates, selfUpdate } from "./features.js";
 import { headerSensorFields } from "./header-settings.js";
 import { PAGES } from "./pages.js";
+import { mediaCandidates } from "./integrations/medialib.js";
+import { muPlayers } from "./integrations/musiclib.js";
+import { phoReady, phoFolders, phoKeywords } from "./integrations/photolib.js";
 import { defaultsGrid } from "./defaults.js";
 import { dragRows } from "./drag.js";
 import { iconInput } from "./iconpicker.js";
@@ -64,13 +64,10 @@ export function mergeConfig(...layers) {
 /** settings that only this fork has (not in the original HaCasa): their label gets a small "Fork" tag (in settings and
     setting forms only, never on the cards themselves), so it is clear what
     differs from Damian's version. Dutch keys, compared after translation; keep in step when a setting is added or upstreamed */
-const FORK_ONLY = ["Agenda in de meldingen", "Diagnose", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen", "Media", "Kamerbalk", "Foto en weer", "Situatie en gewoonten", "Mappen", "Alleen met sterren", "Alleen met trefwoord"];
+const FORK_ONLY = ["Agenda in de meldingen", "Diagnose", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Extra kopwaarden", "Weerinfo: pollen", "Kamerbalk", "Foto en weer", "Situatie en gewoonten"];
 /** fork settings already offered to the original as a pull request (still open): the label also gets a "PR #n" tag that
     links to it; drop an entry once the PR is merged or closed */
-const UPSTREAM_PR = { "Foto met licht aan": 257, "Effecten": 257,
-  "Mediatheek": 286, "Nieuw in de mediatheek": 286,
-  "Muziek": 287, "Music Assistant-ID": 287,
-  "Foto's": 288, "Mappen": 288, "Map": 288, "Wisseltijd": 288, "In de slaapstand": 288, "Fotogegevens lezen": 288, "Alleen met sterren": 288, "Alleen met trefwoord": 288 };
+const UPSTREAM_PR = {};
 let forkSet = null, forkPr = null, forkLang = null;
 const forkOnly = label => { const l = t("Weerkaart"); if (forkLang !== l) { forkLang = l; forkSet = new Set(FORK_ONLY.map(k => t(k))); forkPr = new Map(Object.entries(UPSTREAM_PR).map(([k, n]) => [t(k), n])); } return typeof label === "string" && forkSet.has(label); };
 export const forkTag = label => {
@@ -137,7 +134,7 @@ export const TABS = () => [
   { id: "standaard", label: t("Kaartstandaarden"), sub: t("tikken, vasthouden, onderaan per soort kaart"), icon: "mdi:card-bulleted-settings-outline" },
   { id: "kamers", label: t("Kamers"), sub: t("welke en in welke volgorde"), icon: "mdi:floor-plan" },
   { id: "startpagina", label: t("Startpagina"), sub: t("sensoren, weer, scènes, media"), icon: "mdi:home-outline" },
-  { id: "media", label: t("Media"), sub: t("mediatheek, muziek, foto's"), icon: "mdi:multimedia", fork: true },   // fork: the pages of their own (Mediatheek, Muziek, Foto's)
+  { id: "media", label: t("Media"), sub: t("mediatheek, muziek, foto's"), icon: "mdi:multimedia" },
   { id: "acties", label: t("Snelle acties"), sub: t("knoppen onder de begroeting"), icon: "mdi:flash-outline" },
   { id: "meldingen", label: t("Bewegen & deurbel"), sub: t("bewegingsbalk, camera-popup"), icon: "mdi:motion-sensor" },
   { id: "agenda", label: t("Agenda & afval"), sub: t("kalenders en ophaaldagen"), icon: "mdi:calendar-blank-outline" },

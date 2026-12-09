@@ -721,4 +721,20 @@ export default {
   "Voor dit type kun je bestaande aandachtmeldingen uitsluiten; er is geen numerieke drempel.": "For this type you can exclude existing attention alerts; there is no numeric threshold.",
   "Aandachtregel toevoegen": "Add attention rule",
   "Kies een entiteit": "Choose an entity",
+  // media library (integrations/medialib.js)
+  // music library (integrations/musiclib.js)
+  "mediatheek, muziek": "media library, music",
+  // photo library (integrations/photolib.js)
+  "mediatheek, foto's": "media library, photos",
+  // living room photos
+  // background modes
+  "Eén foto": "One photo",
+  "Per tijdstip": "By time of day",
+  "Licht en effecten": "Lights and effects",
+  "een andere foto per moment van de dag; de foto hierboven geldt zolang er geen tijd is ingevuld": "a different photo for each part of the day; the photo above is used until a time is filled in",
+  "de foto komt tot leven: een tweede foto met de lampen aan en effecten bij apparaten": "the photo comes alive: a second photo with the lights on, and effects for devices",
+  "altijd dezelfde foto": "always the same photo",
+  "Achtergrond": "Background",
+  "pad of URL, bv. /local/images/rooms/avond.jpg": "path or URL, e.g. /local/images/rooms/evening.jpg",
+  "+ tijdstip": "+ time",
 };

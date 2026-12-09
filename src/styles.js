@@ -1,8 +1,5 @@
 import { outsideStyles } from "./outside.js";
 import { situationStyles } from "./situation.js";
-import { mlibStyles } from "./medialib.js";
-import { muStyles } from "./musiclib.js";
-import { phoStyles } from "./photolib.js";
 import { eqStyles } from "./visualizer.js";
 import { css, unsafeCSS } from "lit";
 import { settingsStyles } from "./settings.js";
@@ -23,8 +20,11 @@ import { popup2Styles } from "./popups2.js";
 import { skyStyles } from "./sky.js";
 import { diaryStyles } from "./diary.js";
 import { travelStyles } from "./timetravel.js";
-import { liveStyles } from "./livephoto.js";
 import { weatherStyles } from "./bgweather.js";
+import { mlibStyles } from "./integrations/medialib.js";
+import { muStyles } from "./integrations/musiclib.js";
+import { phoStyles } from "./integrations/photolib.js";
+import { liveStyles } from "./livephoto.js";
 
 // Started from our own Homio-style mockup; scoped to the panel host.
 export const styles = css`

@@ -1,4 +1,4 @@
-// fork: the music library: the Music Assistant library as a page of its own (Meer → Muziek, or in the room bar) and a home
+// The music library: the Music Assistant library as a page of its own (in the room bar or under More) and a home
 // tile with the newest albums. Laid out like the Mediatheek (medialib.js): the picked album, playlist, artist or station
 // as the big title over its cover, the items as cards in the strip, filters as a segmented bar, plus a search and a speaker
 // bar to pick where it plays, couple speakers and set the volume of the whole group.
@@ -13,9 +13,36 @@ import { html, nothing, LitElement } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
-import { t, locale } from "./i18n.js";
-import { pressDir, ico } from "./cards.js";
-import { ingressBase } from "./visualizer.js";
+import { t, locale } from "../i18n.js";
+import { pressDir, ico } from "../cards.js";
+
+/* Music Assistant's app (add-on) in any of its channels: stable, beta, nightly or the dev server (…_music_assistant_beta etc.).
+   Its ingress gives the image proxy under Home Assistant's own address: one ingress session for the page, kept alive like
+   HA's ingress panel does (sessions are admins only) */
+const SLUG_RE = /(^|_)music_assistant(_(beta|nightly|dev))?$/;
+let ingressP = null, session = null, keep = null;
+async function ingressBase(hass) {
+  if (!ingressP) ingressP = (async () => {
+    const list = await hass.callWS({ type: "supervisor/api", endpoint: "/addons", method: "get" });
+    const addon = (list.addons || []).find(a => SLUG_RE.test(a.slug) && a.state === "started");
+    if (!addon) throw new Error("no Music Assistant add-on");
+    const info = await hass.callWS({ type: "supervisor/api", endpoint: `/addons/${addon.slug}/info`, method: "get" });
+    if (!info.ingress_url) throw new Error("no ingress");
+    await newSession(hass);
+    return info.ingress_url;
+  })().catch(e => { ingressP = null; throw e; });
+  return ingressP;
+}
+async function newSession(hass) {
+  const r = await hass.callWS({ type: "supervisor/api", endpoint: "/ingress/session", method: "post" });
+  session = r.session;
+  document.cookie = `ingress_session=${session};path=/api/hassio_ingress/;SameSite=Strict${location.protocol === "https:" ? ";Secure" : ""}`;
+  clearInterval(keep);
+  keep = setInterval(async () => {   // HA lets an ingress session lapse after a few minutes without this
+    try { await hass.callWS({ type: "supervisor/api", endpoint: "/ingress/validate_session", method: "post", data: { session } }); }
+    catch { try { await newSession(hass); } catch { /* the next picture tries again */ } }
+  }, 60000);
+}
 
 const MA = "music_assistant", GROUPING = 524288, PKEY = "hcn:muPlayer", TTL = 10 * 60000;
 const dead = s => !s || ["unavailable", "unknown"].includes(s.state);
@@ -184,7 +211,7 @@ export function muPlaylists(p, x) {
  *  Assistant's own image proxy. That one is http on the local network (http://<host>:8095/imageproxy/…), which an https
  *  Home Assistant may not load; when Music Assistant runs as an app in Home Assistant, the same proxy is reached through the
  *  app's ingress under Home Assistant's own address, like Music Assistant's panel in the sidebar does (an ingress session,
- *  admins only, shared with the MilkDrop visualizer). Without it an http picture loads only when the panel is on http */
+ *  admins only). Without it an http picture loads only when the panel is on http */
 const ING = { base: "", tried: false };   // sizes Music Assistant's proxy takes: 0 (original), 80, 160, 256, 512, 1024
 function ingress(p) {
   if (ING.tried || !p.hass.user?.is_admin) return;
@@ -484,25 +511,6 @@ const isNow = (np, y) => !!np && (y.qid && QU.cur && QU.curKey === np.id + "|" +
   : y.type === "radio" || y.radio ? y.uri === np.uri : y.type === "track" ? norm(y.name) === np.title : y.type === "album" && !!np.album && norm(y.name) === np.album);
 const hm = sec => { const m = Math.round(sec / 60); return m < 60 ? t("{m} min", { m }) : t("{h} u {m} min", { h: Math.floor(m / 60), m: m % 60 }); };
 
-/* MilkDrop behind the page (optional, the wave button on the now-playing panel, kept per browser): the same MilkDrop Lite
-   as the idle screen, fed by Music Assistant's MilkDrop Visualizer plugin through the add-on's ingress. Admins only, not
-   in the performance mode or with motion off; it fades in once frames arrive, the blurred cover stays under it */
-const MKEY = "hcn:muMilk";
-const milkOn = () => { try { return localStorage.getItem(MKEY) === "1"; } catch { return false; } };
-const milkOk = p => !!p.hass.user?.is_admin && !p.config.noMotion && !p.config.perfMode;
-/** the MilkDrop layer for the page (panel.js renderMusic puts it under the title) */
-export function muMilk(p) {
-  if (!milkOn() || !milkOk(p)) return nothing;
-  // a radio station's next song (or a track change) can leave the player without a title for a moment: MilkDrop stays for
-  // up to 15 s then, instead of being taken off the page and connecting anew (which looked like a pause)
-  const np = nowPlaying(p), k = p._milkQ;
-  if (np?.queue) { clearTimeout(k?.t); p._milkQ = { q: np.queue, at: Date.now() }; }
-  else if (!k || Date.now() - k.at > 15000) return nothing;
-  else k.t = k.t || setTimeout(() => p.requestUpdate(), 15500);   // drop it once the grace is over, should nothing else redraw the page
-  return html`<hcn-milk class="mubgmilk" .hass=${p.hass} .player=${p._milkQ.q}></hcn-milk>`;
-}
-const milkBtn = (p, np) => !milkOk(p) || !np.queue ? nothing : html`<button class=${classMap({ mk: true, on: milkOn() })} title=${t("MilkDrop op de achtergrond")} @click=${ev => { ev.stopPropagation(); try { localStorage.setItem(MKEY, milkOn() ? "0" : "1"); } catch {} p.requestUpdate(); }}><ha-icon icon="mdi:waveform"></ha-icon></button>`;
-
 const canOpen = y => ["album", "playlist", "artist", "podcast"].includes(y.type);
 const thumb = (y, cls = "") => y.img && !BAD.has(y.img) ? html`<i class=${`th ${cls}`} style=${`background-image:url("${y.img}")`}></i>` : html`<i class=${`th muph ${cls}`} style=${`--h:${hue(y.name)}`}><ha-icon icon=${ICON[y.type] || "mdi:music"}></ha-icon></i>`;
 /** the queue buttons for an item: play next / at the end, to a playlist, out of an own playlist (icon buttons) */
@@ -582,8 +590,27 @@ function detail(p, { list, openItem, sel, np }) {
 /* shuffle and repeat beside the transport buttons: dimmed when off, the state in the icon and the tooltip */
 const modeBtn = (p, icon, tip, on, go) => html`<button class=${classMap({ mode: true, on })} title=${tip} @click=${ev => { ev.stopPropagation(); go(); }}><ha-icon icon=${icon}></ha-icon></button>`;
 
-/** the left: what plays now on the speaker (title, artist and album, back / play-pause / next, the time line to seek in,
- *  MilkDrop), or "Muziek" when nothing plays. The library is browsed below and on the right, so this stays the player */
+/* MilkDrop behind the page (optional, the wave button on the now-playing panel, kept per browser): the same MilkDrop Lite
+   as the idle screen, fed by Music Assistant's MilkDrop Visualizer plugin through the add-on's ingress. Admins only, not
+   in the performance mode or with motion off; it fades in once frames arrive, the blurred cover stays under it */
+const MKEY = "hcn:muMilk";
+const milkOn = () => { try { return localStorage.getItem(MKEY) === "1"; } catch { return false; } };
+const milkOk = p => !!p.hass.user?.is_admin && !p.config.noMotion && !p.config.perfMode;
+/** the MilkDrop layer for the page (panel.js renderLib puts it under the title) */
+export function muMilk(p) {
+  if (!milkOn() || !milkOk(p)) return nothing;
+  // a radio station's next song (or a track change) can leave the player without a title for a moment: MilkDrop stays for
+  // up to 15 s then, instead of being taken off the page and connecting anew (which looked like a pause)
+  const np = nowPlaying(p), k = p._milkQ;
+  if (np?.queue) { clearTimeout(k?.t); p._milkQ = { q: np.queue, at: Date.now() }; }
+  else if (!k || Date.now() - k.at > 15000) return nothing;
+  else k.t = k.t || setTimeout(() => p.requestUpdate(), 15500);   // drop it once the grace is over, should nothing else redraw the page
+  return html`<hcn-milk class="mubgmilk" .hass=${p.hass} .player=${p._milkQ.q}></hcn-milk>`;
+}
+const milkBtn = (p, np) => !milkOk(p) || !np.queue ? nothing : html`<button class=${classMap({ mk: true, on: milkOn() })} title=${t("MilkDrop op de achtergrond")} @click=${ev => { ev.stopPropagation(); try { localStorage.setItem(MKEY, milkOn() ? "0" : "1"); } catch {} p.requestUpdate(); }}><ha-icon icon="mdi:waveform"></ha-icon></button>`;
+
+/** the left: what plays now on the speaker (title, artist and album, back / play-pause / next, the time line to seek in),
+ *  or "Muziek" when nothing plays. The library is browsed below and on the right, so this stays the player */
 function player(p, np, where) {
   if (!np) return html`<div class="temp"><span>${t("Muziek")}</span><i class="dt"></i><span>${where}</span></div>
     <h1>${t("Muziek")}</h1><div class="sub">${t("Er speelt niets: kies hieronder een album, playlist of zender")}</div>`;
@@ -808,7 +835,7 @@ export const muStyles = `
   @media (max-width:1100px) and (min-width:901px){ .title.mutitle .muside{width:300px;align-self:end} }
   @media (max-width:900px){ .title.mutitle .muside{width:auto;margin-top:18px} }
   /* the phone: title and strip share the screen (the strip scrolls below it), so the title stays compact. The title in two
-     lines at most, the time line under the buttons, speaker, volume and MilkDrop in one row, the views scroll sideways with
+     lines at most, the time line under the buttons, speaker and volume in one row, the views scroll sideways with
      the search as a button at their end, and on the right only the picked item with its buttons (the strip is the list) */
   @media (max-width:900px){
     .title.mutitle h1,.title.mutitle h1.long,.title.mutitle h1.xlong{font-size:30px;letter-spacing:-.8px;line-height:1.1;margin:6px 0 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -905,6 +932,13 @@ export const muStyles = `
   .murow .chev{--mdc-icon-size:18px;width:18px;height:18px;opacity:.5}
   .mutl .tm{flex:none;font-size:11px;font-variant-numeric:tabular-nums;opacity:.8;min-width:4ch}
 `;
+
+/** the page as the panel lists it (LIB_PAGES in pages.js): in the room bar unless turned off, else under More; the
+ *  picked cover, blurred, as photo */
+export const MUSIC_PAGE = {
+  key: "muziek", icon: "mdi:music-box-multiple-outline", name: () => t("Muziek"), bgClass: "mublur",
+  ready: muReady, inBar: p => p.config.music?.room !== false, bg: muBg, room: muRoom,
+};
 
 /** fork: for the diagnostics report (diag.js): what the music part sees, with no names or ids; probes the library live */
 export async function muDiag(p) {
