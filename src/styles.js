@@ -323,6 +323,15 @@ export const styles = css`
   .card{flex:none;width:var(--card-w);height:var(--card-h);background:var(--card);backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2);border:1px solid var(--line);box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 12px 32px rgba(0,0,0,.18);--cp:22px;padding:var(--cp);display:grid;grid-template-columns:minmax(0,1fr) max-content;grid-template-rows:max-content 1fr max-content max-content 1fr 28px;grid-template-areas:"i c" ". ." "n n" "s s" ". ." "l l";scroll-snap-align:start;position:relative;border-radius:var(--r);overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;animation:rise .55s var(--ease) both;transition:transform .25s var(--ease),background .25s,border-color .25s,padding .3s}
   .card:nth-child(2){animation-delay:60ms}.card:nth-child(3){animation-delay:120ms}.card:nth-child(4){animation-delay:180ms}.card:nth-child(5){animation-delay:240ms}.card:nth-child(n+6){animation-delay:300ms}
   @media (hover:hover){ .card:hover{transform:translateY(-3px);background-color:rgba(255,255,255,.14)} .card.on:hover{background-color:rgba(255,255,255,.4)} .card.art:hover,.card.appart:hover{background-color:transparent} }
+  .card.action-card{display:block;cursor:default}
+  .action-grid{display:flex;flex-wrap:wrap;justify-content:center;align-content:safe center;gap:6px;height:100%;overflow:auto;scrollbar-width:thin;touch-action:pan-y}
+  .action-tile{flex:0 1 clamp(48px, 30%, 78px);min-width:0;min-height:44px;display:grid;justify-items:center;align-content:center;gap:3px;padding:4px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card);color:var(--fg);font:inherit;font-size:11px;cursor:pointer}
+  .action-tile:hover{background:var(--card-on)}
+  .action-tile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .action-tile img.ico{width:18px;height:18px}
+  .action-tile ha-icon{--mdc-icon-size:18px}
+  .action-card-fields{border:0;min-inline-size:0}
+  .action-card-fields-row{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid var(--line)}
   .card.on{background:var(--card-on);border-color:var(--line-on)}
   /* no opacity/filter here: both would turn the card into a backdrop root and kill the blur behind it */
   .card.unavailable{background:rgba(255,255,255,.04);border-style:dashed;color:var(--fg-3)}
@@ -369,21 +378,44 @@ export const styles = css`
   .card .ctl button ha-icon{--mdc-icon-size:22px}
   /* climate: setpoint big above the name, current temperature under it, presets bottom-left, hvac modes in a column left of up/down */
   .card.climate{grid-template-areas:"i c" ". ." "s s" "n n" "l l" ". .";grid-template-rows:max-content 1fr max-content max-content max-content 1fr;--bt:calc(30 * var(--u));--rw:calc(44 * var(--u));padding-right:calc(var(--rw) + var(--cp) + 14px);padding-bottom:calc(var(--bt) + var(--cp) + 6px)}
-  .card.climate .ctl.row{position:absolute;left:var(--cp);right:auto;bottom:var(--cp);width:auto;display:flex;align-items:center;gap:4px;grid-auto-rows:auto}
-  .card.climate .ctl.row .seg{height:var(--bt);padding:3px;align-items:center;margin-right:4px}
-  .card.climate .ctl.row .seg button{height:100%;white-space:nowrap;padding:0 10px;font-size:calc(10 * var(--u))}
-  .card.climate .ctl.row>button{width:var(--bt);height:var(--bt);flex:none;background:rgba(255,255,255,.12);border:1px solid var(--line);border-radius:999px}
-  .card.climate .ctl.row>button.on{background:rgba(255,255,255,.9);color:#1d1d1f}
-  .card.climate .ctl.row>button ha-icon{--mdc-icon-size:calc(16 * var(--u))}
+  .card.climate.has-climate-modes{--modes-height:calc(var(--bt) + 4px);padding-bottom:calc(var(--modes-height) + var(--cp))}
+  .card.climate .ctl.row{position:absolute;left:var(--cp);right:calc(var(--cp) + var(--rw) + 6px);bottom:var(--cp);width:auto}
+  .climate-mode-row,.card.climate .ctl.row{display:flex;flex-wrap:nowrap;align-items:center;gap:4px}
+  .climate-mode-row>button.mode{flex:0 1 var(--bt);min-width:0;height:var(--bt);padding:0;display:grid;place-items:center;background:rgba(255,255,255,.12);border:1px solid var(--line);border-radius:999px}
+  .climate-mode-row>button.mode.on{background:rgba(255,255,255,.9);color:#1d1d1f}
+  .climate-mode-row>button.mode ha-icon{--mdc-icon-size:calc(16 * var(--u))}
+  .climate-mode-settings{flex-wrap:wrap}
+  .climate-popup > .big,.climate-popup > .sub{display:none}
+  .climate-popup .card.climate-detail{--cp:0px;--bt:36px;--rw:44px;width:100%;height:134px;padding-bottom:0;margin:12px 0 12px;background:none;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;animation:none;cursor:default}
+  .climate-popup>.climate-mode-row{--bt:36px;margin:0 0 20px}
+  .climate-popup .climate-detail .i,.climate-popup .climate-detail .i ha-icon{margin:0}
+  .climate-popup .card.climate-detail:hover{transform:none;background:transparent}
+  .climate-popup .climate-detail .n,.climate-popup .climate-detail .c,.climate-popup .climate-detail .hglow{display:none}
+  .popup.climate-popup .climate-detail .rail button{display:flex}
+  .climate-popup .climate-detail .lbl .tg{display:inline}
+  .airflow-controls{min-width:0;margin:0;padding:4px 12px;border:1px solid var(--line);border-radius:14px}
+  .airflow-controls legend{padding:0 6px;font-weight:600}
+  .airflow-row,.climate-options label{display:flex;align-items:center;gap:8px;min-height:44px}
+  .airflow-row+.airflow-row{border-top:1px solid var(--line)}
+  .airflow-row ha-icon{--mdc-icon-size:18px;flex:none}
+  .airflow-row select,.climate-options select{margin-inline-start:auto;max-width:45%;padding:5px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;font:inherit}
+  .airflow-row option,.climate-options option{color:CanvasText;background:Canvas}
+  .climate-options{margin-top:8px}
+  .airflow-row .airflow-toggle{flex:none;margin-inline-start:auto;width:42px;height:26px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--card)}
+  .airflow-toggle::before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+  .airflow-row .airflow-toggle[aria-checked="true"]{background:#e8d8c0}
+  .airflow-toggle[aria-checked="true"]::before{transform:translateX(15px)}
   /* the rail: + at the top, − at the bottom, drag the filled part to set the temperature */
   .card.climate .c{right:calc(var(--rw) + var(--cp) + 12px)}
+  .card.climate:not(.climate-detail):not(.has-climate-rail){padding-right:var(--cp)}
+  .card.climate:not(.has-climate-rail) .c,.card.climate:not(.has-climate-rail) .ctl.row{right:var(--cp)}
   .card.climate .rail{position:absolute;top:var(--cp);bottom:var(--cp);right:var(--cp);width:var(--rw);border-radius:999px;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.08);touch-action:none;user-select:none;overflow:hidden;--kh:calc(var(--rw) - 12px)}
   /* the white knob sits inside the top of the grey fill, not on its edge: the fill reaches from the bottom to just past the knob */
   .card.climate .rail i{position:absolute;left:3px;right:3px;bottom:3px;height:calc(var(--kh) + 6px + (100% - var(--kh) - 12px) * var(--v) / 100);border-radius:999px;background:rgba(255,255,255,.22);pointer-events:none;transition:height .15s}
   .card.climate .rail b::after{content:attr(data-v)}
   .card.climate .rail b{position:absolute;left:5px;right:5px;height:var(--kh);bottom:calc(5px + (100% - var(--kh) - 12px) * var(--v) / 100);border-radius:50%;background:#fff;color:#1d1d1f;display:grid;place-items:center;font-size:calc(11 * var(--u));font-weight:800;letter-spacing:-.3px;pointer-events:none;transition:bottom .15s}
-  .card.climate .rail em{position:absolute;left:0;right:0;height:26px;display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:700;color:var(--fg-2);cursor:pointer}
-  .card.climate .rail em.up{top:2px} .card.climate .rail em.dn{bottom:2px}
+  .card.climate .rail button{width:100%;padding:0;border:0;background:none;justify-content:center;align-items:center;position:absolute;left:0;right:0;height:26px;display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:700;color:var(--fg-2);cursor:pointer}
+  .card.climate .rail button.up{top:2px} .card.climate .rail button.dn{bottom:2px}
   .card.climate:not(.on) .rail i{background:rgba(255,255,255,.12)}
   .card.climate:not(.on) .rail b{background:rgba(255,255,255,.6)}
   .card.climate .seg button{height:30px;padding:0 10px;font-size:10px}
@@ -569,6 +601,27 @@ export const styles = css`
   .toast.info{background:rgba(255,255,255,.14);backdrop-filter:blur(20px) saturate(1.3);-webkit-backdrop-filter:blur(20px) saturate(1.3);border:1px solid var(--line);color:#fff;font-weight:600;letter-spacing:0}
   .popup{width:max-content;min-width:400px;max-width:min(620px,calc(100vw - 32px));max-height:80vh;overflow:auto;border-radius:10px;background:rgba(255,255,255,.10);backdrop-filter:blur(24px) saturate(1.3);-webkit-backdrop-filter:blur(24px) saturate(1.3);border:1px solid var(--line);box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 24px 60px rgba(0,0,0,.35);padding:28px 30px 26px;animation:upT .25s var(--ease);scrollbar-width:none}
   .overlay{animation:fadeIn .2s ease-out}
+  /* performance mode (perf.js): the photo stands still, the row's cards show a blurred bitmap of it (--bgblur, fixed to
+     the screen where the photo is: --bgat) under their tint instead of a live backdrop-filter; cards with their own full
+     background keep theirs */
+  :host(.calm) .bg:not(.out){animation:fadeIn .4s ease-out both}
+  :host(.perf) .strip .card{--hcn-tint:var(--card)}
+  :host(.perf) .strip .card:not(.appart):not(.art){backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(var(--hcn-tint),var(--hcn-tint)),var(--bgblur) var(--bgat,0 0)/var(--bgsize) no-repeat fixed}
+  /* desktop: the cards are zoomed (--cz) and a zoomed element measures its fixed background in zoomed px, so the photo's place on the screen is divided by the zoom, or the bitmap drifts away from the photo */
+  @media (min-width:901px){ :host(.perf:not(.in-card)) .strip .card:not(.appart):not(.art){background-position:0 0,calc(var(--bgx,0px) / var(--cz,1)) calc(var(--bgy,0px) / var(--cz,1));background-size:auto,calc(var(--bgw) / var(--cz,1)) calc(var(--bgh) / var(--cz,1))} }
+  :host(.perf) .strip .card.on{--hcn-tint:var(--card-on)}
+  :host(.perf) .strip .card.tinted{--hcn-tint:var(--tintc)}   /* a lit card's colour (cards.js lightTint) over the bitmap */
+  :host(.perf) .strip .card.unavailable,:host(.perf) .strip .card.add{--hcn-tint:rgba(255,255,255,.04)}
+  /* no transform on these cards: Firefox drops a fixed background to "scroll" on a transformed element, so the bitmap
+     would jump. Entrance by opacity only, hover lift by top, no press shrink; same timing as without the mode */
+  :host(.perf) .strip .card{animation-name:fadeIn;transition:--hcn-tint .25s,top .25s var(--ease),border-color .25s,padding .3s}
+  :host(.perf) .strip .card:active{transform:none}
+  @media (hover:hover){
+    :host(.perf) .strip .card:hover{transform:none;top:-3px;--hcn-tint:rgba(255,255,255,.14)}
+    :host(.perf) .strip .card.on:hover{--hcn-tint:rgba(255,255,255,.4)}
+    :host(.perf) .strip .card.unavailable:hover,:host(.perf) .strip .card.add:hover{--hcn-tint:rgba(255,255,255,.04)}
+  }
+  :host(.calm) .overlay{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(20,20,20,.72)}
   .popup h2{font-size:13px;font-weight:700;letter-spacing:2px;text-transform:uppercase;opacity:.8;display:flex;justify-content:space-between;align-items:center;gap:16px}
   .popup h2 .hb{display:flex;gap:6px;flex:none}
   .popup h2 .bk{display:flex;align-items:center;gap:10px;min-width:0}
@@ -660,6 +713,12 @@ export const styles = css`
   .popup .form input[type=checkbox]{width:auto;justify-self:start;accent-color:#fff}
   .popup .sub{font-size:14px;opacity:.75;margin-bottom:18px}
   .popup ul{list-style:none;display:flex;flex-direction:column;gap:4px;margin-top:18px}
+  .sensor-page-settings .sensor-page-selection{max-height:42vh;overflow:auto;scrollbar-width:thin}
+  .sensor-page-settings .sensor-page-selection li{display:flex;justify-content:space-between;gap:8px}
+  .sensor-page-selection .ohide{flex:none;padding:4px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:inherit;cursor:pointer;--mdc-icon-size:16px}
+  .sensor-page-selection label{display:flex;align-items:center;gap:12px;flex:1;min-width:0;cursor:pointer}
+  .sensor-page-selection label span{overflow-wrap:anywhere}
+  .sensor-page-selection input{flex:none}
   .popup li{border-radius:var(--r-sm);display:grid;grid-template-columns:30px 1fr max-content;gap:16px;align-items:center;padding:14px 16px;background:rgba(255,255,255,.08);border:1px solid var(--line);font-size:15px;font-weight:600}
   .popup li.on{background:rgba(255,255,255,.3);border-color:var(--line-on)}
   .popup li.tap{cursor:pointer;user-select:none;-webkit-user-select:none}
@@ -668,6 +727,9 @@ export const styles = css`
   .popup li .slider input[type=range]{margin:0;height:6px}
   .popup .prow .seg{justify-self:end}
   .popup .prow .seg button{height:28px;padding:0 11px;font-size:10px}
+  .popup .light-group-controls .seg{flex-wrap:nowrap}
+  .popup .light-group-controls .light-group-icons{justify-self:start}
+  .popup .light-group-controls .light-group-icons button{width:32px;padding:0;justify-content:center}
   .popup li small{display:block;font-size:12px;font-weight:500;opacity:.7;margin-top:2px}
   .popup li .st{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:.8;white-space:nowrap}
   .popup li ha-icon{--mdc-icon-size:26px}
@@ -771,6 +833,17 @@ export const styles = css`
   .card.value.noname .nm{display:none}
   /* "Kaart toevoegen" popup */
   .popup.addp{width:min(680px,calc(100vw - 32px));max-width:none;padding-bottom:0}
+  .popup.addp.action-card-editor{width:min(960px,calc(100vw - 32px))}
+  .popup.action-card-editor .fwrap{grid-template-columns:var(--card-w) minmax(0,1fr)}
+  .popup.action-card-editor .pvc{pointer-events:auto}
+  .popup.action-card-editor .action-tile:disabled{cursor:default}
+  .popup.action-card-editor .action-tile:disabled:hover{background:var(--card)}
+  .popup.action-card-editor .action-preview-note{font-size:12px;color:var(--fg-2);margin-top:8px}
+  .popup.action-card-editor .note{margin-bottom:12px}
+  @media (max-width:900px){
+    .popup.action-card-editor .fwrap{grid-template-columns:minmax(0,1fr)}
+    .popup.action-card-editor .pv{position:static;margin:0;padding:0;background:none;border:0;backdrop-filter:none}
+  }
   .popup.addp .foot{margin-top:22px}
   .popup.addp.nofoot{padding-bottom:30px}
   .popup .pages.types{grid-template-columns:repeat(3,1fr);margin-top:0;margin-bottom:6px}
@@ -931,9 +1004,8 @@ export const styles = css`
     .card .subc{display:none}
     .card .lbl.mob{display:flex}
     .card.climate{--bt:26px;--rw:34px;padding-right:calc(var(--rw) + var(--cp) + 10px);padding-bottom:var(--cp)}
-    .card.climate .ctl.row{display:none}
     .card.climate .c{right:calc(var(--rw) + var(--cp) + 8px)}
-    .card.climate .rail em{display:none}
+    .card.climate .rail button{display:none}
     .card.climate .rail b{font-size:9px}
     .pills{gap:6px;margin-top:10px}
     .pills button{height:32px;font-size:12px;padding:0 12px 0 9px}
@@ -980,19 +1052,36 @@ export const styles = css`
     .card .ctl button ha-icon{--mdc-icon-size:18px}
     .card .ctl.modes{display:none}
     .card.wide{padding-right:52px}
-    .card.climate{grid-template-areas:"i c" ". ." "s s" "n n" ". ." "l l"}
+    .card.climate.climate-detail{grid-template-areas:"i c" ". ." "s s" "n n" ". ." "l l"}
+    .card.climate:not(.climate-detail){
+      grid-template-areas:"i c" "s s" "l l";
+      grid-template-rows:26px max-content minmax(0,1fr);
+      row-gap:3px;
+    }
+    .card.climate:not(.climate-detail) .n{display:none}
+    .card.climate:not(.climate-detail) .lbl{height:auto;align-self:start}
+    .card.climate.has-climate-modes{--bt:28px;padding-bottom:calc(var(--modes-height) + var(--cp))}
+    .card.climate .ctl.row{bottom:8px}
     .card.climate .lbl{font-size:9px;letter-spacing:1.4px;text-transform:uppercase;font-weight:600;margin-top:0}
     .card.climate .lbl .tg,.card.climate .lbl .tg+.dt,.card.climate .lbl .lng{display:none}
     .card.climate .lbl ha-icon{--mdc-icon-size:12px;margin-right:3px}
     .card .s.big{font-size:22px}
     .card .seg{padding:2px}
     .card .seg button{height:24px;padding:0 9px;font-size:9px}
-    .card.media{padding:var(--cp) var(--cp) 44px}
-    .card.media .prog{margin-top:6px}   /* keeps clear of the buttons below */
-    .card.media .i.cov{width:34px;height:34px}
+    .card.media{
+      grid-template-areas:"i c" "n n" "s s" "l l";
+      grid-template-rows:max-content max-content max-content minmax(0,1fr);
+      padding:var(--cp) var(--cp) 38px;
+    }
+    .card.media .n{display:block;white-space:nowrap;text-overflow:ellipsis}
+    .card.media .prog{margin-top:4px}
+    .card.media .i.cov{width:34px;height:34px}   /* fork: the cover in place of the icon */
     .card.media.art .c{height:34px}
-    .card.media .ctl{left:var(--cp);right:var(--cp);bottom:10px;gap:4px}
-    .card.media .ctl button{height:30px}
+    .card.appart .appi{display:none !important}
+    .card.appart::before{left:0;box-shadow:none;background:rgba(20,20,24,.35)}
+    .card.art::before{left:0;box-shadow:none;background:rgba(20,20,24,.5)}
+    .card.media .ctl{left:var(--cp);right:var(--cp);bottom:8px;gap:4px}
+    .card.media .ctl button{height:28px}
     .card .slider{height:6px}
     .card.vs{padding-right:calc(var(--cp) + 20px)}
     .card.vs .c{right:calc(var(--cp) + 20px)}
@@ -1016,12 +1105,21 @@ export const styles = css`
     .card.scenes .s button{height:40px}
     .card.scenes .s button small{display:none}
     .card.group .gtiles button{height:40px}
-    .card.group .gtiles.sz-m button{height:46px}
-    .card.group .gtiles.sz-l button{height:54px}
-    .card.group.lane .gtiles.sz-m button,.card.group.lane .gtiles.sz-l button{height:calc(40 * var(--u))}   /* with a lane below there is only room for the S height */
-    .card.group.lane .gtiles button small{display:none}
-    .card.group .gtiles:not(.sz-l) button small{display:none}   /* phones: names only on L tiles, the others are too narrow */
-    .card.group .gtiles.sz-l button small{font-size:9px;letter-spacing:.4px}
+    .card.group.tiles.lane{
+      grid-template-areas:"i c" "n n" "s s" "l l";
+      grid-template-rows:max-content max-content minmax(0,1fr) 28px;
+      padding-bottom:8px;
+    }
+    .card.group.tiles.lane .n{display:block;white-space:nowrap;text-overflow:ellipsis}
+    .card.group.tiles.lane .lbl{height:28px}
+    .card.group.tiles.lane .lbl.steps button{height:28px}
+    .card.group.lane .gtiles{margin:0}
+    .card.group.lane .gtiles button{height:30px}
+    .card.group .gtiles button small{display:none}
+    /* fork: tile sizes M and L (without a lane below); only L tiles have room for the name */
+    .card.group:not(.lane) .gtiles.sz-m button{height:46px}
+    .card.group:not(.lane) .gtiles.sz-l button{height:54px}
+    .card.group:not(.lane) .gtiles.sz-l button small{display:-webkit-box;font-size:9px;letter-spacing:.4px}
     .card.group .glist{gap:3px;margin-top:4px}
     .card.group .glist div{font-size:11px}
     .card.group .lbl.track>span{margin-bottom:5px}

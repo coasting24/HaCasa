@@ -2,6 +2,7 @@
 import { mlibReady, mlibCard } from "./medialib.js";
 import { muReady, muCard } from "./musiclib.js";
 import { phoReady, phoCard } from "./photolib.js";
+import { ACTION_CARD_PREFIX, ACTION_CARD_ICON, actionCall } from "./action-card.js";
 import { t, locale, timeOpts, getLang } from "./i18n.js";
 import { html, nothing } from "lit";
 import { directive, Directive, PartType } from "lit/directive.js";
@@ -9,7 +10,7 @@ import { classMap } from "lit/directives/class-map.js";
 import { icon, isOn, unavailable, num, relTime, shortDate, sinceText, domain } from "./util.js";
 import { name, deviceName } from "./model.js";
 import { washDataQuiet } from "./integrations/washdata.js";
-import { applianceState, applianceEnd, eventWhen, eventDay, eventTime, nextEvent } from "./extras2.js";
+import { applianceState, applianceEnd, eventDate, eventWhen, nextEvent } from "./extras2.js";
 import { spark } from "./extras3.js";
 import { tw, motionOn } from "./motion.js";
 import { sky, wxIcon, feelsLike, precipUnit, precipText, nightAt, nightCond } from "./sky.js";
@@ -371,36 +372,48 @@ const climateFoot = (p, s, target, mode) => {
   const bits = [target != null && s.state !== "off" ? html`<span class="tg">${t("Doel {v}", { v: target.toFixed(1) + "°" })}</span>` : null, extra].filter(Boolean);
   return bits.map((b, i) => html`${i ? dot() : nothing}${b}`);
 };
-export function climateCard(p, s, title = t("Verwarming")) {
+export function climateModeLabel(mode) {
+  const labels = { off: t("Uit"), heat: t("Verwarmen"), cool: t("Koelen"), auto: t("Auto"), heat_cool: t("Verwarmen / koelen"), dry: t("Drogen"), fan_only: t("Ventileren") };
+  return labels[mode] || mode;
+}
+
+export function climateCard(p, s, title = t("Verwarming"), detail = false) {
   if (!s) return nothing;
-  title = cardCfg(p, s.entity_id).name || title;
-  const un = unavailable(s), target = num(s.attributes.temperature), cur = num(s.attributes.current_temperature);
-  const on = s.state !== "off" && !un, step = s.attributes.target_temp_step || 0.5;
-  const set = (d) => ev => { ev.stopPropagation(); if (target != null) p.call("climate", "set_temperature", { entity_id: s.entity_id, temperature: +(target + d).toFixed(1) }); };
   const cfg = cardCfg(p, s.entity_id);
-  const modes = !cfg.noMode ? (s.attributes.hvac_modes || []).filter(m => m !== "heat_cool" || !s.attributes.hvac_modes.includes("auto")) : [];
+  title = cfg.name || title;
+  const sensor = p.hass.states[cfg.roomTemperatureSensor];
+  const roomTemperature = unavailable(sensor) ? null : num(sensor.state);
+  const unit = roomTemperature != null && sensor.attributes.unit_of_measurement === "°F" ? "°F" : "°";
+  const un = unavailable(s), target = num(s.attributes.temperature);
+  const cur = roomTemperature ?? num(s.attributes.current_temperature);
+  const on = s.state !== "off" && !un, step = s.attributes.target_temp_step || 0.5;
+  const set = (d) => ev => { ev.stopPropagation(); if (target != null) p.call("climate", "set_temperature", { entity_id: s.entity_id, temperature: +Math.max(lo, Math.min(hi, target + d)).toFixed(1) }); };
+  const modes = (s.attributes.hvac_modes || []).filter(mode => detail || (!cfg.noMode && !cfg.hiddenClimateModes?.includes(mode)));
+  const hasRail = !un && target != null;
+  const hasModes = !un && modes.length > 0;
   const MI = { off: "mdi:power", heat: "mdi:fire", cool: "mdi:snowflake", auto: "mdi:autorenew", heat_cool: "mdi:autorenew", dry: "mdi:water-percent", fan_only: "mdi:fan" };
   const presets = !cfg.noPreset ? (s.attributes.preset_modes || []) : [];
   const pr = presets.filter(x => /^(home|away|thuis|weg)$/i.test(x)).length === 2 ? presets.filter(x => /^(home|away|thuis|weg)$/i.test(x)) : presets.slice(0, 2);
   const PL = { home: t("Thuis"), away: t("Weg"), sleep: t("Slaap"), eco: t("Eco"), boost: t("Boost"), comfort: t("Comfort"), none: t("Geen") };
   const action = s.attributes.hvac_action ? ({ heating: t("Verwarmt"), cooling: t("Koelt"), idle: t("Rust"), off: t("Uit"), drying: t("Droogt"), fan: t("Ventileert") }[s.attributes.hvac_action] || s.attributes.hvac_action) : on ? ({ heat: t("Verwarmen"), cool: t("Koelen"), auto: t("Auto"), heat_cool: t("Auto"), dry: t("Drogen"), fan_only: t("Ventileren") }[s.state] || s.state) : t("Uit");
   const lo = num(s.attributes.min_temp) ?? 7, hi = num(s.attributes.max_temp) ?? 35, v = target != null ? Math.max(0, Math.min(100, (target - lo) / (hi - lo) * 100)) : 0;
-  const setTo = val => p.call("climate", "set_temperature", { entity_id: s.entity_id, temperature: +val.toFixed(1) });
-  return html`<div class=${classMap({ card: true, climate: true, on, unavailable: un, heating: s.attributes.hvac_action === "heating", cooling: s.attributes.hvac_action === "cooling", noname: !!cfg.hideName, nostate: !!cfg.hideState })}
-      ${pressDir(p, pressFor(p, s.entity_id, null, () => p.openPopup({ type: "climate", s })))}>
+  const setTo = val => p.call("climate", "set_temperature", { entity_id: s.entity_id, temperature: val });
+  const modeButtons = hasModes ? html`<div class=${detail ? "climate-mode-row" : "ctl row climate-mode-row"} @click=${ev => ev.stopPropagation()}>
+      ${modes.map(m => html`<button class=${classMap({ mode: true, on: s.state === m })} data-mode=${m} title=${climateModeLabel(m)} aria-label=${climateModeLabel(m)} aria-pressed=${s.state === m} @click=${() => p.call("climate", "set_hvac_mode", { entity_id: s.entity_id, hvac_mode: m })}><ha-icon icon=${MI[m] || "mdi:thermostat"}></ha-icon></button>`)}
+    </div>` : nothing;
+  return html`<div class=${classMap({ card: true, climate: true, "climate-detail": detail, "has-climate-rail": hasRail, "has-climate-modes": !detail && hasModes, on, unavailable: un, heating: s.attributes.hvac_action === "heating", cooling: s.attributes.hvac_action === "cooling", noname: !!cfg.hideName, nostate: !!cfg.hideState })}
+      ${detail ? nothing : pressDir(p, pressFor(p, s.entity_id, null, () => p.openPopup({ type: "climate", s })))}>
     ${un ? ua() : nothing}<i class="hglow"></i>
     <div class="i">${icoFor(p, s.entity_id, "mdi:radiator", "heating")}</div>
     <div class="c">${un ? t("Onbereikbaar") : action}</div>
-    <div class="s big">${un ? t("Onbereikbaar") : cur != null ? tw(`${cur.toFixed(1)}°`) : target != null ? tw(`${target.toFixed(1)}°`) : s.state}</div>
+    <div class="s big">${un ? t("Onbereikbaar") : cur != null ? tw(`${cur.toFixed(1)}${unit}`) : target != null ? tw(`${target.toFixed(1)}°`) : s.state}</div>
     <div class="n">${title}</div>
-    ${modes.length > 1 ? html`<div class="ctl row" @click=${ev => ev.stopPropagation()}>
-      ${modes.length > 1 ? modes.slice(0, 4).map(m => html`<button class=${classMap({ mode: true, on: s.state === m })} title=${m} @click=${() => p.call("climate", "set_hvac_mode", { entity_id: s.entity_id, hvac_mode: m })}><ha-icon icon=${MI[m] || "mdi:thermostat"}></ha-icon></button>`) : nothing}
-    </div>` : nothing}
-    ${target != null ? html`<div class="rail" style="--v:${v.toFixed(1)}" @pointerdown=${ev => railDrag(ev, lo, hi, step, setTo)}>
-      <em class="up" @click=${set(step)}>+</em><i></i><b data-v=${target.toFixed(1)}></b><em class="dn" @click=${set(-step)}>−</em>
+    ${detail ? nothing : modeButtons}
+    ${hasRail ? html`<div class="rail" style="--v:${v.toFixed(1)}" @pointerdown=${ev => railDrag(ev, lo, hi, step, target, setTo)}>
+      <button class="up" aria-label="+" @click=${set(step)}>+</button><i></i><b data-v=${target.toFixed(1)}></b><button class="dn" aria-label="−" @click=${set(-step)}>−</button>
     </div>` : nothing}
     <div class="lbl"><span>${climateFoot(p, s, cur != null ? target : null, cfg.bottom)}</span></div>
-  </div>`;
+  </div>${detail ? modeButtons : nothing}`;
 }
 
 export function sensorCard(p, e, kind) {
@@ -680,8 +693,28 @@ export function templateInstances(p) {
   for (const pc of Object.values(p.config.pages || {})) for (const key of (pc.add || [])) { if (!key.startsWith("tpl:")) continue; const m = templateInstance(p, key); if (m) out.push({ id: key, state: m.state, label: m.label, visible: m.visible }); }
   return out;
 }
+/** Render the same button grid in the room and in the card editor. */
+export function actionCard(p, buttons, preview = false) {
+  if (!Array.isArray(buttons)) return nothing;
+  const actions = buttons.flatMap(button => {
+    const call = preview ? null : actionCall(button);
+    if (!preview && !call) return [];
+    const label = call?.label || button.label?.trim() || t("Naam");
+    return [html`<button type="button" class="action-tile" title=${label} ?disabled=${preview}
+      @click=${call ? ev => { ev.stopPropagation(); p.call(call.domain, call.action, call.data); } : nothing}>
+      ${anyIco(button.icon || ACTION_CARD_ICON)}<span>${label}</span>
+    </button>`];
+  });
+  return actions.length || preview ? html`<div class="card action-card">
+    <div class="action-grid" @pointerdown=${ev => ev.stopPropagation()}>${actions}</div>
+  </div>` : nothing;
+}
 /** { label, tpl } for a key in pages[page].add: an entity, a template instance, or one of the panel's own cards */
 export function addedCard(p, key, pageKey) {
+  if (key.startsWith(ACTION_CARD_PREFIX)) {
+    const tpl = actionCard(p, cardCfg(p, key).buttons);
+    return tpl === nothing ? null : { label: t("Actiekaart"), tpl };
+  }
   if (key.startsWith("tpl:")) { const m = templateInstance(p, key); return m ? { label: m.name || t("Template"), tpl: templateCard(p, m, 0) } : null; }
   if (key.includes(".")) { const s = p.hass.states[key]; if (!s) return null; const e = { id: key, state: s, reg: p.hass.entities?.[key] || {} }; const tpl = cardFor(p, e); return tpl ? { label: label(p, e), tpl } : null; }
   const c = findCard(p, key, pageKey); return c ? { label: c.label, tpl: c.tpl } : null;
@@ -700,10 +733,19 @@ export function findCard(p, key, exceptPage) {
   } finally { p._noAdded = false; }
 }
 
+function birthdayCard(p, events, next) {
+  const later = events.filter(ev => ev !== next && ev.end > new Date()).slice(0, 2);
+  return html`<div class=${classMap({ card: true, hassub: later.length > 0 })} ${pressDir(p, { tap: () => p.openPopup({ type: "birthdays" }) })}>
+    <div class="i"><ha-icon icon="mdi:cake-variant-outline"></ha-icon></div>
+    <div class="n">${next.summary}</div><div class="s">${eventDate(next)}</div>
+    ${later.length ? html`<div class="subc">${later.map(ev => html`<div><b>${eventDate(ev, true)}</b><span>${ev.summary}</span></div>`)}</div>
+      <div class="lbl mob"><span>${eventDate(later[0], true)}${dot()}${later[0].summary}</span></div>` : nothing}</div>`;
+}
+
 /** cards the home view shows by itself: attention, weather, household, and security / agenda when the entities exist.
     Everything else (thermostat, waste, scenes, energy, list, timers, car, solar, garden, a media player …) is picked through Add card and
     lives in pages.home.add, so the bin in edit mode removes it again. Groups, graphs and template cards made for the home view stay. */
-const HOME_DEFAULT = ["attention", "weather", "people", "security", "agenda"];
+const HOME_DEFAULT = ["attention", "weather", "people", "security", "agenda", "birthdays"];
 export function homeCards(p, h, all = false) {
   const list = homeAllCards(p, h);
   if (all) return list;
@@ -747,11 +789,12 @@ function homeAllCards(p, h) {
     <div class="n">${t("Scènes")}</div><div class="s">${h.scenes.slice(0, 4).map(s => html`<button title=${s.attributes.friendly_name} @click=${ev => { ev.stopPropagation(); p.call("scene", "turn_on", { entity_id: s.entity_id }); }}><ha-icon icon=${s.attributes.icon || "mdi:palette-outline"}></ha-icon><small>${s.attributes.friendly_name}</small></button>`)}</div></div>`);
   // agenda: next event (events are fetched by the panel into p.events)
   if (h.calendars.length && p.events) { const ev = nextEvent(p.events), later = p.events.filter(x => x !== ev && x.end > new Date()).slice(0, 2);
-    const when = x => { const k = eventDay(x), d = k <= 0 ? "" : k === 1 ? t("Morgen") + " " : x.start.toLocaleDateString(locale(), { weekday: "short" }).replace(".", "") + " "; return d + eventTime(x); };
     add("agenda", t("Agenda"), html`<div class=${classMap({ card: true, hassub: later.length > 0 })} ${pressDir(p, { tap: () => p.openPopup({ type: "agenda" }) })}>
     <div class="i">${ico("mdi:calendar-blank-outline", "calendar")}</div>
     <div class="n">${ev ? ev.summary : t("Niets gepland")}</div><div class="s">${ev ? eventWhen(ev) : t("vandaag en morgen")}</div>
-    ${later.length ? html`<div class="subc">${later.map(x => html`<div><b>${when(x)}</b><span>${x.summary}</span></div>`)}</div><div class="lbl mob"><span>${later[0].allDay ? when(later[0]).replace(t("hele dag"), "").trim() || t("Vandaag") : when(later[0])}${dot()}${later[0].summary}</span></div>` : nothing}</div>`); }
+    ${later.length ? html`<div class="subc">${later.map(x => html`<div><b>${eventWhen(x, true)}</b><span>${x.summary}</span></div>`)}</div><div class="lbl mob"><span>${later[0].allDay ? eventWhen(later[0], true).replace(t("hele dag"), "").trim() || t("Vandaag") : eventWhen(later[0], true)}${dot()}${later[0].summary}</span></div>` : nothing}</div>`); }
+  const birthday = nextEvent(p.birthdayEvents || []);
+  if (birthday) add("birthdays", t("Verjaardagen"), birthdayCard(p, p.birthdayEvents, birthday));
   for (const g of (p.config.groups || []).filter(g => (!g.room || g.room === "home") && g.members?.length)) add("group:" + g.id, g.name || t("Groep"), groupCard(p, g));
   for (const g of (p.config.graphs || []).filter(g => (!g.room || g.room === "home") && g.entity)) add("graph:" + g.id, g.name || t("Grafiek"), graphCard(p, g));
   // template cards placed on the home view
@@ -914,16 +957,39 @@ function sliderDrag(ev, fn) {
   move(ev); addEventListener("pointermove", move); addEventListener("pointerup", up);
 }
 
-/** Drag on the climate rail: pointer y -> temperature between lo and hi, snapped to step; taps on the + / − ends are left to their own handlers. */
-function railDrag(ev, lo, hi, step, fn) {
-  if (ev.target.tagName === "EM") return;
+/** Preview a snapped setpoint locally and commit once when the pointer is released. */
+function railDrag(ev, lo, hi, step, target, commit) {
+  if (!ev.isPrimary || ev.button !== 0 || ev.target.closest("button") || hi <= lo || step <= 0) return;
   ev.stopPropagation();
-  const el = ev.currentTarget, r = el.getBoundingClientRect(), pad = 26;
-  const temp = y => { const k = Math.max(0, Math.min(1, (r.bottom - pad - y) / (r.height - 2 * pad))); return Math.round((lo + k * (hi - lo)) / step) * step; };
-  let last = 0, cur = null;
-  const move = e => { cur = temp(e.clientY); el.style.setProperty("--v", ((cur - lo) / (hi - lo) * 100).toFixed(1)); el.querySelector("b").setAttribute("data-v", cur.toFixed(1)); if (Date.now() - last > 300) { last = Date.now(); fn(cur); } };
-  const up = () => { if (cur != null) fn(cur); el.closest(".card").__skipClick = Date.now(); removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
-  move(ev); addEventListener("pointermove", move); addEventListener("pointerup", up);
+  const rail = ev.currentTarget, thumb = rail.querySelector("b"), bounds = rail.getBoundingClientRect();
+  const pointer = ev.pointerId, pad = 26;
+  const preview = value => {
+    rail.style.setProperty("--v", Math.max(0, Math.min(100, (value - lo) / (hi - lo) * 100)).toFixed(1));
+    thumb.setAttribute("data-v", value.toFixed(1));
+  };
+  const temperature = y => {
+    const fraction = Math.max(0, Math.min(1, (bounds.bottom - pad - y) / Math.max(1, bounds.height - 2 * pad)));
+    return +Math.min(hi, lo + Math.round(fraction * (hi - lo) / step) * step).toFixed(6);
+  };
+  const move = e => { if (e.pointerId === pointer) preview(temperature(e.clientY)); };
+  const finish = e => {
+    if (e.pointerId !== pointer) return;
+    rail.removeEventListener("pointermove", move);
+    rail.removeEventListener("pointerup", finish);
+    rail.removeEventListener("pointercancel", finish);
+    rail.removeEventListener("lostpointercapture", finish);
+    const card = rail.closest(".card");
+    if (card) card.__skipClick = Date.now();
+    const value = e.type === "pointerup" ? temperature(e.clientY) : target;
+    preview(value);
+    if (value !== target) commit(value);
+  };
+  rail.setPointerCapture(pointer);
+  rail.addEventListener("pointermove", move);
+  rail.addEventListener("pointerup", finish);
+  rail.addEventListener("pointercancel", finish);
+  rail.addEventListener("lostpointercapture", finish);
+  move(ev);
 }
 
 /** Drag on the vertical bar: pointer y -> percent (bottom = 0), fn on release and while dragging (throttled). */

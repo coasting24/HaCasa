@@ -1,6 +1,7 @@
 // Turns the Home Assistant registries + states into the panel's room/home model.
 // Rooms = areas. An entity belongs to an area directly or through its device.
 import { slug, roomSlug, domain, num, isOn, unavailable, isDown, daysUntil, atHome } from "./util.js";
+import { attentionVisible, batteryNeedsAttention } from "./attention.js";
 import { t, locale } from "./i18n.js";
 import { isWashDataState, washDataParts } from "./integrations/washdata.js";
 import { headerReadings } from "./header-sensors.js";
@@ -147,8 +148,10 @@ export function buildRooms(hass, config) {
   const players = Object.keys(hass.states).filter(id => id.startsWith("media_player.") && !hass.entities?.[id]?.hidden);   // once, not per room
   let rooms = areas.map(a => {
     // entities added to this room in edit mode (pages[area].add) join the area's own, marked so the cards know
-    const own = byArea.get(a.area_id) || [];
-    const extra = (config.pages?.[a.area_id]?.add || []).filter(id => hass.states[id] && !own.some(e => e.id === id)).map(id => ({ id, reg: hass.entities?.[id] || {}, state: hass.states[id], added: true }));
+    // an entity of the area itself that was also added by hand is marked too: a sensor picked from "In this room" needs it for its value card (#283)
+    const add = new Set(config.pages?.[a.area_id]?.add || []);
+    const own = (byArea.get(a.area_id) || []).map(e => add.has(e.id) ? { ...e, added: true } : e);
+    const extra = [...add].filter(id => hass.states[id] && !own.some(e => e.id === id)).map(id => ({ id, reg: hass.entities?.[id] || {}, state: hass.states[id], added: true }));
     const ents = classify([...own, ...extra], config, hass);
     ents.media = linkMedia(hass, ents.media, config, new Set(config.pages?.[a.area_id]?.add || []), players);
     const s = roomSlug(a.name, a.area_id), pg = config.pages?.[a.area_id] || {};
@@ -205,11 +208,10 @@ export function buildHome(hass, config, rooms, notifications = []) {
   const everyone = Object.values(hass.states).filter(s => domain(s.entity_id) === "person");
   const hidePeople = new Set(config.cards?.people?.hide || []), persons = everyone.filter(s => !hidePeople.has(s.entity_id));   // Household card → settings
 
-  const low = h.lowBattery ?? 20;
   const attention = [];
   for (const e of all) if (isDown(e) && !e.reg.entity_category && domain(e.id) !== "sensor" && domain(e.id) !== "binary_sensor")
     attention.push({ kind: "unavailable", id: e.id, name: e.state?.attributes?.friendly_name || e.reg.name || e.id, room: e.room, since: e.state?.last_changed, text: t("onbereikbaar"), icon: "mdi:lan-disconnect" });
-  for (const r of rooms) for (const e of r.ents.battery) { const v = num(e.state?.state); if (v != null && v <= low)
+  for (const r of rooms) for (const e of r.ents.battery) { const v = num(e.state?.state); if (batteryNeedsAttention(e.state?.state, h, e.id))
     attention.push({ kind: "battery", id: e.id, name: (e.state?.attributes?.friendly_name || e.id).replace(/ batter(y|ij)/i, ""), room: r, value: v, text: t("batterij {n}%", { n: v }), icon: "mdi:battery-20" }); }
   for (const n of notifications) attention.push({ kind: "notification", id: n.notification_id, name: n.title || t("Melding"), text: (n.message || "").replace(/\s+/g, " ").slice(0, 80), icon: "mdi:bell-outline", since: n.created_at });
   for (const s of Object.values(hass.states)) if (domain(s.entity_id) === "update" && s.state === "on" && !(s.attributes.skipped_version && s.attributes.skipped_version === s.attributes.latest_version))
@@ -241,7 +243,7 @@ export function buildHome(hass, config, rooms, notifications = []) {
     doors, doorsOpen: doors.filter(e => isOn(e.state)),
     windows, windowsOpen: windows.filter(e => isOn(e.state)),
     motion: rooms.filter(r => r.motionOn),
-    attention, waste, scenes,
+    attention: attention.filter(item => attentionVisible(item, h)), waste, scenes,
     energy: { power: hass.states[en.power], today: hass.states[en.today], returned: hass.states[en.returned], gas: hass.states[en.gas] },
   };
 }

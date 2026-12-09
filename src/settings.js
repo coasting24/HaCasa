@@ -1,3 +1,4 @@
+import { birthdayDays } from "./extras2.js";
 // Settings page: edits a draft of the config and stores it per user with Home Assistant's
 // frontend user-data storage (frontend/set_user_data). config.json stays the base; user data overrides it.
 // The page is split into tabs (left) so each topic stays small.
@@ -8,6 +9,7 @@ import { habitStatus } from "./habits.js";
 import { situationOf, SITUATION_LABEL } from "./situation.js";
 import { tickerCalendars } from "./extras2.js";
 import { t, locale, LANGUAGES } from "./i18n.js";
+import { attentionSettings } from "./attention-settings.js";
 import { html, nothing } from "lit";
 import { domain, slug, roomSlug, SUFFIX, VERSION, buildLabel } from "./util.js";
 import { QUICK_TYPES, QUICK_DOMAINS, triggerCandidates, selfUpdate } from "./features.js";
@@ -62,10 +64,10 @@ export function mergeConfig(...layers) {
 /** settings that only this fork has (not in the original HaCasa): their label gets a small "Fork" tag (in settings and
     setting forms only, never on the cards themselves), so it is clear what
     differs from Damian's version. Dutch keys, compared after translation; keep in step when a setting is added or upstreamed */
-const FORK_ONLY = ["Agenda in de meldingen", "Diagnose", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Prestatiemodus", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen", "Media", "Kamerbalk", "Foto en weer", "Situatie en gewoonten", "Mappen", "Alleen met sterren", "Alleen met trefwoord"];
+const FORK_ONLY = ["Agenda in de meldingen", "Diagnose", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen", "Media", "Kamerbalk", "Foto en weer", "Situatie en gewoonten", "Mappen", "Alleen met sterren", "Alleen met trefwoord"];
 /** fork settings already offered to the original as a pull request (still open): the label also gets a "PR #n" tag that
     links to it; drop an entry once the PR is merged or closed */
-const UPSTREAM_PR = { "Foto met licht aan": 257, "Effecten": 257, "Prestatiemodus": 275 };
+const UPSTREAM_PR = { "Foto met licht aan": 257, "Effecten": 257 };
 let forkSet = null, forkPr = null, forkLang = null;
 const forkOnly = label => { const l = t("Weerkaart"); if (forkLang !== l) { forkLang = l; forkSet = new Set(FORK_ONLY.map(k => t(k))); forkPr = new Map(Object.entries(UPSTREAM_PR).map(([k, n]) => [t(k), n])); } return typeof label === "string" && forkSet.has(label); };
 export const forkTag = label => {
@@ -98,9 +100,13 @@ export const ofDomains = (hass, doms) => {
  *  "not saved" check instead of twice per render */
 const _stripped = new WeakMap();
 const stripped = o => { if (!o || typeof o !== "object") return JSON.stringify(o); let v = _stripped.get(o); if (v === undefined) { v = JSON.stringify(o, (k, x) => x === undefined ? undefined : x); _stripped.set(o, v); } return v; };
-export const select = (hass, dom, v, on, { empty = t("automatisch"), filter = null, none = false } = {}) => {
+export const select = (hass, dom, v, on, { empty = t("automatisch"), filter = null, none = false, resetOnChange = false } = {}) => {
   const all = ofDomains(hass, dom), opts = filter ? all.filter(filter) : all;
-  return html`<select @change=${e => on(e.target.value || null)}><option value="" ?selected=${!v}>${empty}</option>${none ? html`<option value="none" ?selected=${v === "none"}>${t("Geen")}</option>` : nothing}${opts.map(s => html`<option value=${s.entity_id} ?selected=${s.entity_id === v}>${s.attributes.friendly_name || s.entity_id}</option>`)}</select>`;
+  return html`<select @change=${e => {
+    const value = e.currentTarget.value || null;
+    if (resetOnChange) e.currentTarget.value = "";
+    on(value);
+  }}><option value="" ?selected=${!v}>${empty}</option>${none ? html`<option value="none" ?selected=${v === "none"}>${t("Geen")}</option>` : nothing}${opts.map(s => html`<option value=${s.entity_id} ?selected=${s.entity_id === v}>${s.attributes.friendly_name || s.entity_id}</option>`)}</select>`;
 };
 export const selectDoms = (hass, doms, v, on, empty = t("kies")) => {
   const opts = ofDomains(hass, doms);
@@ -191,7 +197,6 @@ export function renderSettings(p) {
         ${field(t("Animaties"), check(!d.noMotion, v => set("noMotion", v ? undefined : true)), t("overgangen en kleine bewegingen; uit = alles direct, handig op een trage wandtablet"))}
         ${field(t("Prestatiemodus"), check(!!d.perfMode, v => set("perfMode", v ? true : undefined)), t("voor een trage wandtablet: geen live vervaging achter de kaarten, de foto staat stil"))}`)}
       ${sec(t("Gedrag"), "", html`
-        ${field(t("Batterij-grens"), number(d.home?.lowBattery ?? 20, v => setHome("lowBattery", v)), t("onder dit percentage in Aandacht"))}
         ${field(t("Controleren op updates"), check(!d.noUpdateCheck, v => set("noUpdateCheck", v ? undefined : true)), t("melding op de startpagina als er een nieuwe HaCasa Nova is (alleen voor beheerders)"))}
         ${field(t("Lichtscènes"), check(!d.noPresets, v => set("noPresets", v ? undefined : true)), t("kaart in elke kamer met lampen: sla lampstanden op en roep ze terug"))}
         ${p.hass.user?.is_admin ? field(t("Plug-timers"), p.hass.states[timerScriptId]
@@ -207,6 +212,7 @@ export function renderSettings(p) {
       <ul class="rooms">${["home", ...p.rooms.map(r => r.id)].map(key => { const pc = d.pages?.[key] || {}; const n = (pc.hidden || []).length, o = (pc.order || []).length, tk = Object.values(pc.ticker || {}).filter(v => v === false).length;
         return html`<li class="on"><span>${pageName(key)}<small>${[pc.title && t("titel: {t}", { t: pc.title }), pc.image && t("eigen foto"), n && t("{n} verborgen", { n }), o && t("eigen volgorde"), tk && t("{n} meldingen uit", { n: tk }), (pc.lines || []).length && t("{n} eigen regels", { n: pc.lines.length })].filter(Boolean).join(" · ") || t("standaard")}</small></span>
           <button @click=${() => p.openPopup({ type: "page", key })}>${t("Instellen")}</button>${Object.keys(pc).length ? html`<button title=${t("Herstel")} @click=${() => { const pages = { ...d.pages }; delete pages[key]; set("pages", pages); }}>×</button>` : nothing}</li>`; })}</ul>
+      <ul class="rooms"><li class="on"><span>${t("Sensoren")}</span><button @click=${() => p.openPopup({ type: "sensorPageSettings" })}>${t("Instellen")}</button></li></ul>
       <div class="hint">${t("Sneller: houd de titel van een pagina ingedrukt.")}</div>`),
 
     kamers: html`${sec(t("Kamers"), t("{n} zichtbaar · volgorde = navigatie", { n: selected.length }) + " · " + t("Meer staat altijd achteraan"), html`
@@ -256,6 +262,7 @@ export function renderSettings(p) {
       ${!mediaCandidates(p).length && !muPlayers(p).length && !phoReady(p) && d.photos?.off !== true ? html`<section class="pcard"><small>${t("Geen mediaserver, Music Assistant of fotobron gevonden")}</small></section>` : nothing}`,
 
     startpagina: html`
+      ${sec(t("Aandacht"), "", attentionSettings(p, d.home, rules => setHome("attention", rules), value => setHome("lowBattery", value)))}
       ${sec(t("Kop"), "", html`
         ${field(t("Temperatuur"), select(hass, "sensor", d.home?.temperature, v => setHome("temperature", v), { none: true, empty: t("gemiddelde van de kamers"), filter: s => s.attributes.device_class === "temperature" }))}
         ${field(t("Luchtvochtigheid"), select(hass, "sensor", d.home?.humidity, v => setHome("humidity", v), { none: true, empty: t("gemiddelde van de kamers"), filter: s => s.attributes.device_class === "humidity" }))}
@@ -319,6 +326,11 @@ export function renderSettings(p) {
       ${calendars.length ? (() => { const sel = calendars.filter(c => !d.home?.calendars || d.home.calendars.includes(c.entity_id)), ids = sel.map(c => c.entity_id);
         return sec(t("Agenda in de meldingen"), t("welke agenda's de regel onder de begroeting mag tonen; standaard alle behalve afvalkalenders, want ophaaldagen hebben hun eigen regel"),
           html`${chips(sel, tickerCalendars(hass, d.home, ids), ids, l => setHome("tickerCalendars", l))}${d.home?.tickerCalendars ? html`<button class="add" @click=${() => setHome("tickerCalendars", undefined)}>${t("standaard")}</button>` : nothing}`); })() : nothing}
+      ${sec(t("Verjaardagen"), t("De kaart verschijnt zodra er een verjaardag in de gekozen periode valt."), html`
+        ${calendars.length ? chips(calendars, d.home?.birthdays?.calendars || [], calendars.map(c => c.entity_id),
+          ids => setHome("birthdays", { ...d.home?.birthdays, calendars: ids })) : html`<small>${t("Geen agenda's gevonden")}</small>`}
+        ${field(t("Dagen vooruit"), html`<input type="number" min="0" max="365" step="1" .value=${String(birthdayDays(d.home?.birthdays?.days))}
+          @change=${e => { const days = birthdayDays(e.target.value === "" ? null : e.target.value); e.target.value = String(days); setHome("birthdays", { ...d.home?.birthdays, days }); }}>`, t("0 toont alleen vandaag"))}`)}
       ${sec(t("Afval"), t("Afvalbeheer-sensoren"), html`
         ${waste.map((w, i) => html`<div class="row">${select(hass, "sensor", w.entity, v => setWaste(i, "entity", v), { empty: t("kies sensor") })}${text(w.label, v => setWaste(i, "label", v), "label")}<button @click=${() => setHome("waste", waste.filter((_, j) => j !== i))}>×</button></div>`)}
         <button class="add" @click=${() => setHome("waste", [...waste, { entity: null, label: "" }])}>${t("+ afvalstroom")}</button>`)}`,

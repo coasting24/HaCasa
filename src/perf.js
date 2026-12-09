@@ -3,8 +3,9 @@
 // the heaviest work on a slow wall tablet. Here the room photo, with the same dark wash as .bg::after, is blurred
 // once into a bitmap (canvas, half resolution) and painted behind each card with background-attachment: fixed, so
 // it is anchored to the screen, exactly where the photo is: the browser places it in the same frame as the scroll
-// (no JavaScript in the scroll path, so it never lags behind the cards). The photo's slow zoom (kb) is off in this mode, so the bitmap keeps matching it and the glass
-// that stays live (pills, bars, popups) sits over a still picture the browser can cache.
+// (no JavaScript in the scroll path, so it never lags behind the cards). The photo's slow zoom (kb) is off in this
+// mode, so the bitmap keeps matching it and the glass that stays live (pills, bars, popups) sits over a still picture
+// the browser can cache.
 
 // the cards' tint sits in a background-image layer here; registered as a colour it can still fade like the original
 // background-color does (registerProperty is document-wide, so it also reaches the panel's shadow root)
@@ -58,6 +59,7 @@ export async function blurredBg(bg) {
   return blob ? `url("${URL.createObjectURL(blob)}")` : null;
 }
 
+// fork: the edge fade of the card row as finished pictures (not in the original)
 /** one of the row's edge strips (el) as a finished picture: the photo exactly as .bg paints it (cover, centred, with the
  *  .bg::after wash) with the strip's fade baked into its alpha (stops: [x in px, alpha] from the strip's left edge).
  *  The strips never move and carry no mask, so they are painted once and only composited while the row scrolls */

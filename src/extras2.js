@@ -8,7 +8,7 @@ import { washDataState } from "./integrations/washdata.js";
 export async function fetchEvents(hass, calendars, days = 2, from = null) {
   if (!calendars?.length) return [];
   const start = from || new Date(); if (!from) start.setHours(0, 0, 0, 0);
-  const end = new Date(start.getTime() + days * 86400000);
+  const end = new Date(start); end.setDate(end.getDate() + days);
   try {
     const r = await hass.callWS({ type: "call_service", domain: "calendar", service: "get_events", service_data: { start_date_time: start.toISOString(), end_date_time: end.toISOString() }, target: { entity_id: calendars }, return_response: true });
     const out = [];
@@ -18,6 +18,8 @@ export async function fetchEvents(hass, calendars, days = 2, from = null) {
     return out.sort((a, b) => a.start - b.start);
   } catch (e) { console.warn("[hacasa-nova] calendar.get_events failed", e); return []; }
 }
+export const birthdayDays = value => value == null ? 30 : Math.max(0, Math.min(365, Math.trunc(Number(value)) || 0));
+
 /** calendar days from today to the event: 0 today, 1 tomorrow. An event that started earlier and is still running counts as today.
     Counted in calendar days (not 24 h steps), so a DST change doesn't shift it. */
 export const eventDay = ev => {
@@ -34,9 +36,22 @@ export const eventTime = ev => {
   const endsToday = ev.end < new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
   return t("tot {t}", { t: endsToday ? ev.end.toLocaleTimeString(locale(), timeOpts()) : ev.end.toLocaleDateString(locale(), { weekday: "short" }).replace(".", "") });
 };
-export const eventWhen = ev => {
-  const k = eventDay(ev), day = k === 0 ? t("Vandaag") : k === 1 ? t("Morgen") : ev.start.toLocaleDateString(locale(), { weekday: "long" });
-  return `${day} · ${eventTime(ev)}`;
+export const eventWhen = (ev, compact = false) => {
+  const days = eventDay(ev);
+  const time = eventTime(ev);
+  if (compact && days <= 0) return time;
+  const day = days === 0 ? t("Vandaag") : days === 1 ? t("Morgen")
+    : days < 7 ? ev.start.toLocaleDateString(locale(), { weekday: compact ? "short" : "long" })
+    : ev.start.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+  return compact ? `${day.replace(/\.$/, "")} ${time}` : `${day} · ${time}`;
+};
+export const eventDate = (ev, compact = false) => {
+  const days = eventDay(ev);
+  if (days === 0) return t("Vandaag");
+  if (days === 1) return t("Morgen");
+  return ev.start.toLocaleDateString(locale(), days < 7
+    ? { weekday: compact ? "short" : "long" }
+    : { day: "numeric", month: "short" }).replace(/\.$/, "");
 };
 export const nextEvent = events => events.find(ev => ev.end > new Date()) || null;
 /** a waste pickup calendar (Waste Collection Schedule, Afvalwijzer …, or named like one): its pickups have their own line

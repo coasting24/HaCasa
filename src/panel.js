@@ -7,6 +7,8 @@ import { situationOf, orderBySituation, nightShown, nightAlert } from "./situati
 import { weatherLayer } from "./bgweather.js";
 import { blurredBg, edgeBg } from "./perf.js";
 import { homeQuips, roomQuips } from "./quips.js";
+import { ACTION_CARD_PREFIX } from "./action-card.js";
+import { loadCalendarColors } from "./calendar.js";
 import { t, locale, setLang, setTimeFormat, pickLang, inText, timeOpts, hourLabel } from "./i18n.js";
 import { setPlugTimer } from "./plugtimer.js";
 import { LitElement, html, nothing } from "lit";
@@ -24,9 +26,10 @@ import { mlibBg, mlibRoom, mlibReady } from "./medialib.js";
 import { muBg, muRoom, muReady, muMilk } from "./musiclib.js";
 import { photoBg, photoRoom, phoReady, slidesLayer } from "./photolib.js";
 import { subscribeNotifications, hourlyToday, idleScreen } from "./extras.js";
-import { fetchEvents, fetchHistory, nextEvent, applianceState, applianceEnd, tickerCalendars } from "./extras2.js";
+import { fetchEvents, fetchHistory, nextEvent, birthdayDays, applianceState, applianceEnd, tickerCalendars } from "./extras2.js";
 import { isHidden, pressDir, label, cardCfg, APPLIANCE_ACTIVE, applianceIcon, condHiddenBy, deviceHidden, anyIco, wxDays, wxQuip, wxSky } from "./cards.js";
 import { wxIcon, wxDefs, setWxStyle, nightAt, nightCond } from "./sky.js";
+import { attentionTimed } from "./attention.js";
 import { renderPills, pillTemplates } from "./pills.js";
 import { iconPicker } from "./iconpicker.js";
 import { quickRow, watchTriggers, presetCard, selfUpdate } from "./features.js";
@@ -56,7 +59,7 @@ class HacasaNova extends LitElement {
   static properties = {
     hass: { attribute: false }, narrow: { type: Boolean }, route: { attribute: false }, panel: { attribute: false },
     config: { state: true }, popup: { state: true }, moodPreview: { state: true }, drawer: { state: true }, edit: { state: true }, editKey: { state: true }, editOrder: { state: true }, editDrag: { state: true }, iconPick: { state: true }, now: { state: true },
-    draft: { state: true }, saved: { state: true }, roomDrag: { state: true }, ghLatest: { state: true }, stab: { state: true }, attFilter: { state: true }, search: { state: true }, sysInfo: { state: true }, netHist: { state: true }, battEta: { state: true }, notifications: { state: true }, idle: { state: true }, toast: { state: true }, events: { state: true }, templates: { state: true }, navFloor: { state: true }, searchOpen: { state: true }, wx: { state: true }, stripScrolled: { state: true }, lightHist: { state: true }, climateHist: { state: true }, plugHist: { state: true }, plugTimers: { state: true }, sensFilter: { state: true }, sensGroup: { state: true }, pageFilter: { state: true }, pageGroup: { state: true }, energyHist: { state: true }, graphHist: { state: true }, todo: { state: true },
+    draft: { state: true }, saved: { state: true }, roomDrag: { state: true }, ghLatest: { state: true }, stab: { state: true }, attFilter: { state: true }, search: { state: true }, sysInfo: { state: true }, netHist: { state: true }, battEta: { state: true }, notifications: { state: true }, idle: { state: true }, toast: { state: true }, events: { state: true }, birthdayEvents: { state: true }, templates: { state: true }, navFloor: { state: true }, searchOpen: { state: true }, wx: { state: true }, stripScrolled: { state: true }, lightHist: { state: true }, climateHist: { state: true }, plugHist: { state: true }, plugTimers: { state: true }, sensFilter: { state: true }, sensGroup: { state: true }, pageFilter: { state: true }, pageGroup: { state: true }, energyHist: { state: true }, graphHist: { state: true }, todo: { state: true },
   };
 
   constructor() {
@@ -71,7 +74,7 @@ class HacasaNova extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.loadConfig();
-    this._clock = setInterval(() => { this.now = clock(); }, 15000);
+    this._clock = setInterval(() => { this.now = clock(); if (attentionTimed(this.config?.home)) this.requestUpdate(); }, 15000);   // a delayed attention alert shows up without a state change
     this._ticker = setInterval(() => this.nextTickerLine(), 4000);
     this._onKey = e => { if (e.key === "Escape") { if (this.iconPick) { this.iconPick = null; return; } if (this.popup?.menu) { this.popup = { ...this.popup, menu: false }; return; } if (!this.popup && this.edit) { this.stopEdit(); return; } this.popup = null; this.search = ""; this.searchOpen = false; } };
     addEventListener("keydown", this._onKey);
@@ -98,7 +101,31 @@ class HacasaNova extends LitElement {
   /** go to the previous/next room in nav order (home is before the first room) */
   swipe(dir) { const order = [null, ...this.rooms]; const i = order.findIndex(r => (r?.id || null) === (this.room?.id || null)); const n = order[i + dir]; if (n !== undefined) this.go(n); }
   /** a window from last week to five weeks ahead: enough for the week view to page through without refetching */
-  async loadEvents() { this._eventsAt = Date.now(); const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - (from.getDay() + 6) % 7 - 7); this.events = await fetchEvents(this.hass, this.home?.calendars || [], 42, from); }
+  // remembers which calendars it fetched for, so a change (the saved settings arriving after the fallback "every calendar") refetches,
+  // and an older, slower answer never overwrites a newer one (#269)
+  async loadEvents() {
+    const cals = this.home?.calendars || [], key = JSON.stringify(cals);
+    this._eventsAt = Date.now(); this._evCals = key;
+    const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - (from.getDay() + 6) % 7 - 7);
+    const events = await fetchEvents(this.hass, cals, 42, from);
+    if (this._evCals === key) this.events = events;
+  }
+  loadBirthdays() {
+    const { calendars = [], days } = this.config.home?.birthdays || {};
+    const ids = calendars.filter(id => id.startsWith("calendar.") && this.hass.states[id] && this.hass.states[id].state !== "unavailable");
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const count = birthdayDays(days) + 1;
+    const key = JSON.stringify([ids, start.getTime(), count]);
+    const previous = this._birthdayQuery;
+    if (previous?.key === key && Date.now() - previous.at < 10 * 60000) return;
+    const query = this._birthdayQuery = { key, at: Date.now() };
+    if (previous?.key !== key) this.birthdayEvents = [];
+    if (!ids.length) return;
+    const end = new Date(start); end.setDate(end.getDate() + count);
+    fetchEvents(this.hass, ids, count, start).then(events => {
+      if (this._birthdayQuery === query) this.birthdayEvents = events.filter(ev => ev.start >= start && ev.start < end);
+    });
+  }
   async loadHistory(pop) { this.popup = { ...pop, history: null }; const rows = await fetchHistory(this.hass, pop.e.id); if (this.popup?.type === "sensor" && this.popup.e?.id === pop.e.id) this.popup = { ...this.popup, history: rows, loaded: true }; }
   showIdle() { this.idle = true; }
   async loadHourly(pop) { const en = this.config.home?.energy || {}; this.popup = { ...pop, hourly: null }; const [rows, sol] = await Promise.all([hourlyToday(this.hass, en.today), en.solarToday ? hourlyToday(this.hass, en.solarToday) : null]); if (this.popup?.type === "energy") this.popup = { ...this.popup, hourly: rows, solarHourly: sol }; }
@@ -198,17 +225,27 @@ class HacasaNova extends LitElement {
     if (!this._unsubNotif && this.isConnected) { const sub = subscribeNotifications(this.hass, list => { this.notifications = list; }); this._unsubNotif = () => Promise.resolve(sub).then(f => typeof f === "function" && f()).catch(() => {}); }
     // the room/home model only depends on hass, the config, the notifications and today's date (waste countdowns), so it
     // is not rebuilt for the 4 s ticker, the clock, popups, typing in a form or any other panel-only update (#198, P1)
+    const attentionTick = attentionTimed(this.config.home) ? Math.floor(Date.now() / 15000) : 0;
     const day = new Date().toDateString();
     if (!this.rooms || changed.has("hass") || changed.has("config") || changed.has("notifications") || day !== this._modelDay) {
       this._modelDay = day;
       this.rooms = buildRooms(this.hass, this.config);
       this.home = buildHome(this.hass, this.config, this.rooms, this.notifications);
+    } else if (attentionTick !== this._attentionTick) {
+      this.home = buildHome(this.hass, this.config, this.rooms, this.notifications);
     }
+    this._attentionTick = attentionTick;
     watchTriggers(this);
     if (this.userConfig?.setupDone && !this.userConfig.kept30 && !this._keepRan && this.hass.areas && Object.keys(this.hass.states).length) { this._keepRan = true; this.migrateKeep(); }
     if (!this._wizardShown && this.userConfig !== undefined && !this.userConfig?.setupDone && !this.cardConfig) { this._wizardShown = true; this.popup = { type: "wizard", step: 0 }; }
     if (!this._hinted && this.userConfig !== undefined && this.userConfig?.setupDone && !this.userConfig?.hintSeen) { this._hinted = true; this.showToast(t("Tik op een kaart om te schakelen, houd vast voor details. Via ⋯ in de popup stel je dit per kaart in."), 9000, "info"); this.saveUser({ hintSeen: true }); }
-    if (this.home.calendars.length && (!this._eventsAt || Date.now() - this._eventsAt > 10 * 60000)) this.loadEvents();
+    this.loadBirthdays();
+    // wait for the saved settings: before they arrive home.calendars is the fallback, every calendar in HA (#269)
+    if (this.userConfig !== undefined) {
+      const cals = this.home.calendars;
+      if (cals.length && (!this._eventsAt || Date.now() - this._eventsAt > 10 * 60000 || this._evCals !== JSON.stringify(cals))) this.loadEvents();
+      else if (!cals.length && this._evCals) { this._evCals = null; this._eventsAt = 0; this.events = []; }   // every calendar switched off
+    }
     if (this.home.weather && (!this._wxAt || Date.now() - this._wxAt > 30 * 60000 || this._wxId !== this.home.weather.entity_id)) this.loadWx();
     const segs = (this.route?.path || "/").split("/").filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch { return s; } });
     // /-/<page> is always a page; a bare /<name> is a room when one has that address, otherwise an old page address (#147)
@@ -250,7 +287,18 @@ class HacasaNova extends LitElement {
     return run;
   }
   showToast(msg, ms = 4000, cls = "") { this.toast = msg; this.toastCls = cls; this.toastOut = false; clearTimeout(this._toastT); clearTimeout(this._toastT2); this._toastT = setTimeout(() => { this.toastOut = true; this.requestUpdate(); this._toastT2 = setTimeout(() => { this.toast = null; }, 260); }, ms); }
-  openPopup(pop) { this.popup = pop; }
+  openPopup(pop) {
+    if (pop.type === "agenda" && this.popup?.type !== "agenda") {
+      // the colours come from the entity registry (one big list): fetched once, again after 10 minutes
+      if (!this._calColors || Date.now() - this._calColors.at > 10 * 60000) this._calColors = { at: Date.now(), request: loadCalendarColors(this.hass) };
+      const request = this._calColors.request;
+      pop = { ...pop, calendarColorRequest: request };
+      request.then(calendarColors => {
+        if (this.popup?.calendarColorRequest === request) this.popup = { ...this.popup, calendarColors };
+      });
+    }
+    this.popup = pop;
+  }
   /** open the icon picker over everything; `set` gets the chosen "mdi:…" (or undefined for no icon) */
   pickIcon(cur, set, ph) { this.iconPick = { cur, set, ph, q: "" }; this.updateComplete.then(() => this.shadowRoot?.querySelector(".ipick input")?.focus()); }
   /** navigate inside the panel: hash in card mode, history otherwise */
@@ -322,7 +370,7 @@ class HacasaNova extends LitElement {
   /** take a hand-added card off its page again: an add-list entry (a template instance also drops its settings), or a group / graph made for this page */
   async removeAdded(pageKey, key) {
     if (key.startsWith("group:") || key.startsWith("graph:")) { const kind = key.startsWith("group:") ? "groups" : "graphs", id = key.slice(6); await this.saveUser({ [kind]: (this.userConfig?.[kind] || this.config[kind] || []).filter(g => g.id !== id) }); await this.saveCardSettings(key, null); return; }
-    const pc = this.pageCfg(pageKey); await this.savePage(pageKey, { ...pc, add: (pc.add || []).filter(k => k !== key), keep: pc.keep?.filter(k => k !== key) }); if (key.startsWith("tpl:")) await this.saveCardSettings(key, null);
+    const pc = this.pageCfg(pageKey); await this.savePage(pageKey, { ...pc, add: (pc.add || []).filter(k => k !== key), keep: pc.keep?.filter(k => k !== key) }); if (key.startsWith("tpl:") || key.startsWith(ACTION_CARD_PREFIX)) await this.saveCardSettings(key, null);
   }
   /** template cards used to be pinned to a page (room); since 3.1 they are a library placed through edit mode: move the pins into the pages' add lists once */
   migrateTemplates() {
@@ -1061,6 +1109,7 @@ class HacasaNova extends LitElement {
   async saveOrder() { if (!this.editOrder) return; const pc = this.pageCfg(this.editKey); await this.savePage(this.editKey, { ...pc, order: this.editOrder }); }
   /** the card settings of a card by its page key (entity id, or device:<id> for appliances and power strips) */
   openCardForm(key) {
+    if (key.startsWith(ACTION_CARD_PREFIX)) { this.openPopup({ type: "actionCard", key }); return; }
     if (key.startsWith("device:")) {
       const dev = key.slice(7), a = this.rooms.flatMap(r => r.ents.appliances).find(x => x.device === dev), st = this.rooms.flatMap(r => r.ents.strips).find(x => x.device === dev);
       if (a) this.popup = { type: "appliance", a, form: true }; else if (st) this.popup = { type: "strip", st, form: true };

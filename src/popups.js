@@ -4,14 +4,15 @@ import { muReady, muSpeakers, muPlaylists } from "./musiclib.js";
 import { phoReady } from "./photolib.js";
 import { diagReport } from "./diag.js";
 import { leavingPopup, coversPopup, nightDefault } from "./situation.js";
+import { airflowControls } from "./climate-airflow.js";
 import { t, locale, timeOpts } from "./i18n.js";
 import { html, nothing } from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { icon, isOn, unavailable, num, relTime, shortDate, domain, atHome } from "./util.js";
 import { name, deviceName } from "./model.js";
-import { PAGES } from "./pages.js";
+import { PAGES, SENSOR_PAGE_SETTINGS, SENSOR_PAGE_DOMAINS, sensorPageDefaultIds } from "./pages.js";
 import { keypad, bars } from "./extras.js";
-import { eventWhen, timeline, applianceState } from "./extras2.js";
+import { eventDate, eventWhen, timeline, applianceState } from "./extras2.js";
 import { wasteColor, wasteWhen, condText, condIcon, condSvg, label, camStream, attFilter, ATT_FILTERS, mediaView , lightCaps, batteryOf, groupMembers, groupKind, groupCaps, cardType, anyIco, cardCfg, guardSwitch } from "./cards.js";
 import { roomPresets, snapshot, applyPreset, presetMatches, installUpdate, pendingUpdates } from "./features.js";
 import { modeList, toggleMode } from "./extras3.js";
@@ -26,8 +27,8 @@ import { defaultsForm, DEFAULT_TYPES } from "./defaults.js";
 import { LANGUAGES } from "./i18n.js";
 import { fetchHistory } from "./extras2.js";
 import { washDataButtons, washDataRows } from "./integrations/washdata.js";
-import { addPopup, hiddenPopup, canEdit, isBuiltin, TPL_ASK, groupCandidates, hoursLabel } from "./edit.js";
-import { templateOf, pressDir, lightState, addedCard } from "./cards.js";
+import { actionCardEditor, addPopup, hiddenPopup, canEdit, isBuiltin, TPL_ASK, groupCandidates, hoursLabel } from "./edit.js";
+import { templateOf, pressDir, lightState, addedCard, climateCard, climateModeLabel } from "./cards.js";
 import { GRAPH_HOURS } from "./graph.js";
 import { iconInput } from "./iconpicker.js";
 import { options, entityIds, numericIds, serviceNames } from "./lists.js";
@@ -196,7 +197,23 @@ function cardForm(p, pop) {
         ${dom === "media_player" ? opt("noIdleArt", t("Achtergrond bij stilstand"), t("de animatie uit HaCasa instellingen")) : nothing}
         ${dom === "media_player" ? row(t("Bronknop"), seg("sourceBtn", [{ v: "auto", l: t("automatisch") }, { v: "on", l: t("aan") }, { v: "off", l: t("uit") }], "auto"), t("kies een bron vanaf de kaart; automatisch = bij spelers zonder aan/uit, zoals Sonos")) : nothing}
         ${dom === "cover" && (p.hass.states[id]?.attributes?.supported_features & 4) ? row(t("Bediening"), seg("coverCtl", [{ v: "", l: t("Beide") }, { v: "buttons", l: t("Knoppen") }, { v: "slider", l: t("Schuifregelaar") }], ""), t("knoppen: omhoog, stop en omlaag onderaan; schuifregelaar: de positie aan de rand")) : nothing}
-        ${dom === "climate" ? opt("noMode", t("Modus-knoppen"), t("uit / verwarmen / auto op de kaart")) : nothing}
+        ${dom === "climate" ? html`
+          ${opt("noMode", t("Modus-knoppen"), t("modi op de basiskaart"))}
+          ${st?.attributes.hvac_modes?.length ? row(t("Zichtbare modi"), html`<div class="seg climate-mode-settings">
+            ${st.attributes.hvac_modes.map(mode => {
+              const hidden = draft.hiddenClimateModes || [];
+              const visible = !hidden.includes(mode);
+              return html`<button class=${visible ? "on" : ""} aria-pressed=${visible} @click=${() => {
+                const next = visible ? [...hidden, mode] : hidden.filter(value => value !== mode);
+                upd({ hiddenClimateModes: next.length ? next : undefined });
+              }}>${climateModeLabel(mode)}</button>`;
+            })}
+          </div>`, t("tik op een modus om die op de basiskaart te tonen of te verbergen")) : nothing}
+          ${row(t("Ruimtetemperatuur"), select(p.hass, "sensor", draft.roomTemperatureSensor, v => upd({ roomTemperatureSensor: v || undefined }), {
+            empty: t("Temperatuur van de airco"),
+            filter: s => s.entity_id === draft.roomTemperatureSensor || s.attributes.device_class === "temperature" || ["°C", "°F"].includes(s.attributes.unit_of_measurement),
+          }), t("meetwaarde op de kaart en in de popup"))}
+        ` : nothing}
         ${dom === "camera" ? row(t("Live beeld"), html`<input type="checkbox" .checked=${!!draft.live} @change=${e => upd({ live: e.target.checked || undefined })}>`, t("stream op de kaart i.p.v. een foto elke 10 s")) : nothing}
         ${dom === "switch" ? row(t("Vermogenssensor"), select(p.hass, "sensor", draft.power, v => upd({ power: v || undefined }), { empty: t("automatisch (zelfde apparaat)"), filter: s => s.attributes.unit_of_measurement === "W" }), t("maakt er een stekkerkaart van (watt, verbruik, timer)")) : nothing}
         ${dom === "switch" && (applianceCapable(p, id) || draft.power) ? row(t("Apparaatfuncties"), html`<input type="checkbox" .checked=${!cur.noAppliance} @change=${e => p.setApplianceMode(id, e.target.checked)}>`, t("bezig / klaar op basis van het vermogen")) : nothing}
@@ -249,7 +266,9 @@ function haCamPlayer(p) {
 }
 
 /** what the More menu offers: edit this page, the overview pages, the user's own links, Home Assistant and settings (popup and phone drawer) */
-export const moreItems = p => [...(canEdit(p) && !p.page && !p.settings ? [{ label: p.room ? t("Kamer bewerken") : t("Startpagina bewerken"), sub: t("kaarten toevoegen, verbergen en ordenen"), icon: "mdi:pencil-outline", wide: true, action: () => p.startEdit(p.room?.id || "home") }] : []), ...Object.entries(PAGES).filter(([k]) => (k !== "mediatheek" || (mlibReady(p) && !p.navMedia?.())) && (k !== "muziek" || (muReady(p) && !p.navMusic?.())) && (k !== "fotos" || (phoReady(p) && !p.navPhotos?.()))).map(([k, v]) => ({ key: k, label: t(v.label), sub: t(v.sub), icon: v.icon, path: "__" + k + "__" })), ...(p.config.more || []), { label: t("Tijdreis"), sub: t("de laatste 24 uur als tijdlijn"), icon: "mdi:history", action: () => p.openPopup({ type: "timeline" }) }, { label: t("Home Assistant"), sub: t("Instellingen"), icon: "mdi:cog-outline", path: "/config" }, { label: t("Profiel"), sub: t("gebruiker en thema"), icon: "mdi:account-circle-outline", path: "/profile" }, { key: "settings", label: t("HaCasa instellingen"), sub: t("kamers, kaarten, foto's"), icon: "mdi:tune", path: "__settings__" }];
+export const moreItems = p => [
+  ...(canEdit(p) && p.page === "sensoren" ? [{ label: t("Sensoren bewerken"), sub: t("sensoren toevoegen of verbergen"), icon: "mdi:pencil-outline", wide: true, action: () => p.openPopup({ type: "sensorPageSettings" }) }] : []),
+  ...(canEdit(p) && !p.page && !p.settings ? [{ label: p.room ? t("Kamer bewerken") : t("Startpagina bewerken"), sub: t("kaarten toevoegen, verbergen en ordenen"), icon: "mdi:pencil-outline", wide: true, action: () => p.startEdit(p.room?.id || "home") }] : []), ...Object.entries(PAGES).filter(([k]) => (k !== "mediatheek" || (mlibReady(p) && !p.navMedia?.())) && (k !== "muziek" || (muReady(p) && !p.navMusic?.())) && (k !== "fotos" || (phoReady(p) && !p.navPhotos?.()))).map(([k, v]) => ({ key: k, label: t(v.label), sub: t(v.sub), icon: v.icon, path: "__" + k + "__" })), ...(p.config.more || []), { label: t("Tijdreis"), sub: t("de laatste 24 uur als tijdlijn"), icon: "mdi:history", action: () => p.openPopup({ type: "timeline" }) }, { label: t("Home Assistant"), sub: t("Instellingen"), icon: "mdi:cog-outline", path: "/config" }, { label: t("Profiel"), sub: t("gebruiker en thema"), icon: "mdi:account-circle-outline", path: "/profile" }, { key: "settings", label: t("HaCasa instellingen"), sub: t("kamers, kaarten, foto's"), icon: "mdi:tune", path: "__settings__" }];
 
 const ONE_ENTITY = ["switch", "fan", "lock", "vacuum", "humidifier", "cover", "climate", "sensor"];
 export function renderPopup(p, pop) {
@@ -332,18 +351,22 @@ export function renderPopup(p, pop) {
         <ul>${li("mdi:history", t("Laatst bewogen"), relTime(s.last_changed))}</ul>`);
     }
     case "climate": {
-      const s = hass.states[pop.s.entity_id], target = num(s.attributes.temperature), cur = num(s.attributes.current_temperature), step = s.attributes.target_temp_step || 0.5;
-      const call = (svc, data = {}) => p.call("climate", svc, { entity_id: s.entity_id, ...data });
-      const hv = s.attributes.hvac_modes || [], pr = s.attributes.preset_modes || [];
-      const lbl = { heat: t("Verwarmen"), cool: t("Koelen"), auto: t("Auto"), heat_cool: t("Auto"), off: t("Uit"), dry: t("Drogen"), fan_only: t("Ventileren") };
-      const rooms = p.rooms.filter(r => r.temp != null);
-      return wrap(t("Verwarming"), target != null ? `${target.toFixed(1)}°` : s.state, `${t("Nu {v}", { v: cur != null ? cur.toFixed(1) + "°" : "?" })}${s.attributes.hvac_action ? " · " + ({ heating: t("verwarmen"), idle: t("rust"), cooling: t("koelen"), off: t("uit") }[s.attributes.hvac_action] || s.attributes.hvac_action) : ""}`, html`
-        <div class="therm"><div style="font-size:15px;font-weight:600">${t("Doeltemperatuur")}</div>
-          <button @click=${() => call("set_temperature", { temperature: +(target + step).toFixed(1) })}><img src=${icon("increase")} alt=""></button>
-          <button class="down" @click=${() => call("set_temperature", { temperature: +(target - step).toFixed(1) })}><img src=${icon("increase")} alt=""></button></div>
-        ${hv.length > 1 ? modes(hv.map(m => ({ label: lbl[m] || m, on: s.state === m, go: () => call("set_hvac_mode", { hvac_mode: m }) })), hv.length === 2 ? "n2" : hv.length === 3 ? "n3" : "") : nothing}
-        ${pr.length ? modes(pr.slice(0, 4).map(m => ({ label: m, on: s.attributes.preset_mode === m, go: () => call("set_preset_mode", { preset_mode: m }) })), pr.length === 2 ? "n2" : pr.length === 3 ? "n3" : "") : nothing}
-        <ul>${rooms.map(r => li("mdi:thermometer", r.name, `${r.temp.toFixed(1)}°`, { svg: "heating", onclick: () => p.go(r) }))}</ul>`);
+      const s = hass.states[pop.s.entity_id];
+      const title = cardCfg(p, pop.s.entity_id).name || s?.attributes.friendly_name || pop.s.attributes.friendly_name || t("Verwarming");
+      if (unavailable(s)) return wrap(title, t("Onbereikbaar"), "", nothing);
+      const call = (svc, data) => p.call("climate", svc, { entity_id: s.entity_id, ...data });
+      const presets = s.attributes.preset_modes || [], rooms = p.rooms.filter(r => r.temp != null);   // every room's temperature, as before #271
+      return wrap(title, "", "", html`
+        ${climateCard(p, s, title, true)}
+        ${airflowControls(p, s)}
+        ${presets.length ? html`<div class="climate-options">
+          <label>${t("Voorinstelling")}
+            <select aria-label=${t("Voorinstelling")} @change=${e => call("set_preset_mode", { preset_mode: e.target.value })}>
+              <option value="" disabled .selected=${!presets.includes(s.attributes.preset_mode)}>—</option>
+              ${presets.map(m => html`<option value=${m} .selected=${s.attributes.preset_mode === m}>${m}</option>`)}
+            </select></label>
+        </div>` : nothing}
+        ${rooms.length ? html`<ul>${rooms.map(r => li("mdi:thermometer", r.name, `${r.temp.toFixed(1)}°`, { svg: "heating", onclick: () => p.go(r) }))}</ul>` : nothing}`, "climate-popup");
     }
     case "sensor": {
       const s = hass.states[pop.e.id], on = isOn(s);
@@ -355,6 +378,8 @@ export function renderPopup(p, pop) {
         ${pop.history === undefined || pop.history === null && !pop.loaded ? html`<div class="skel" aria-label=${t("Laden…")}><i class="tl"></i></div>` : timeline(pop.history, pop.kind)}`);
     }
     case "agenda": return agendaPopup(p, pop, UI());
+    case "birthdays": return wrap(t("Verjaardagen"), (p.birthdayEvents || []).find(ev => ev.end > new Date())?.summary || t("Niets gepland"), "", html`
+      <ul>${(p.birthdayEvents || []).filter(ev => ev.end > new Date()).map(ev => li("mdi:cake-variant-outline", ev.summary, eventDate(ev)))}</ul>`);
     case "appliance": {
       const a = pop.a, cfg = (p.config.cards || {})[a.id] || {}, thr = cfg.threshold ?? 5;
       const st = applianceState(hass, a, thr), sw = a.switch ? hass.states[a.switch.id] : null, title = cfg.name || (hass.devices?.[a.device]?.name_by_user || hass.devices?.[a.device]?.name || t("Apparaat"));
@@ -433,6 +458,41 @@ export function renderPopup(p, pop) {
         <div class="modes n2" style="margin-top:18px">
           <button class="on" @click=${() => p.savePage(key, { ...own, pills: d.pills })}>${t("Opslaan")}</button>
           <button data-close>${t("Annuleren")}</button></div></div>`;
+    }
+    case "sensorPageSettings": {
+      if (!canEdit(p)) return nothing;
+      const config = p.pageCfg(SENSOR_PAGE_SETTINGS);
+      const draft = pop.draft || { add: config.add || [], hidden: config.hidden || [] };
+      const update = patch => p.openPopup({ ...pop, draft: { ...draft, ...patch } });
+      const defaults = sensorPageDefaultIds(p), added = new Set(draft.add), hidden = new Set(draft.hidden);
+      const query = (pop.query || "").trim().toLocaleLowerCase(locale());
+      const rows = [...new Set([...defaults, ...added, ...hidden])].map(id => ({
+        id, title: hass.states[id]?.attributes.friendly_name || id,
+      })).filter(({ id, title }) => `${title} ${id}`.toLocaleLowerCase(locale()).includes(query))
+        .sort((a, b) => a.title.localeCompare(b.title, locale()));
+      return html`<div class="popup sensor-page-settings">
+        <h2>${t("Sensoren")} · ${t("Pagina instellen")} ${hbtns(p, pop)}</h2>
+        <div class="form"><div class="grp">
+          ${field(t("Sensoren zoeken"), html`<input type="search" aria-label=${t("Sensoren zoeken")} .value=${pop.query || ""}
+            @input=${ev => p.openPopup({ ...pop, query: ev.target.value })}>`)}
+          ${field(t("Sensor toevoegen"), select(hass, SENSOR_PAGE_DOMAINS, null, id => {
+            if (id) update({ add: [...added, id], hidden: draft.hidden.filter(value => value !== id) });
+          }, { empty: t("kies"), resetOnChange: true, filter: state => !defaults.has(state.entity_id) && !added.has(state.entity_id)
+            && `${state.attributes.friendly_name || ""} ${state.entity_id}`.toLocaleLowerCase(locale()).includes(query) }))}
+        </div></div>
+        <p class="hint">${t("Vink een sensor aan om die op deze pagina te tonen.")}</p>
+        <ul class="sensor-page-selection">${rows.map(({ id, title }) => html`<li>
+          <label><input type="checkbox" .checked=${!hidden.has(id)} @change=${ev => {
+            if (ev.target.checked) hidden.delete(id); else hidden.add(id);
+            update({ hidden: [...hidden] });
+          }}><span>${title}<small>${id}</small></span></label>
+          ${added.has(id) && !defaults.has(id) ? html`<button type="button" class="ohide" aria-label=${t("Verwijder {n}", { n: title })}
+            @click=${() => update({ add: draft.add.filter(value => value !== id), hidden: draft.hidden.filter(value => value !== id) })}>
+            <ha-icon icon="mdi:close"></ha-icon></button>` : nothing}
+        </li>`)}</ul>
+        ${rows.length ? nothing : html`<p class="hint">${t("Geen sensoren gevonden")}</p>`}
+        <div class="modes n2"><button class="on" @click=${() => p.savePage(SENSOR_PAGE_SETTINGS, { ...config, ...draft })}>${t("Opslaan")}</button><button data-close>${t("Annuleren")}</button></div>
+      </div>`;
     }
     case "page": {
       const key = pop.key, isHome = key === "home", r = isHome ? null : p.rooms.find(x => x.id === key); if (!isHome && !r) return nothing;
@@ -579,22 +639,69 @@ export function renderPopup(p, pop) {
     case "group": {
       const g = pop.g, m = groupMembers(p, g), on = m.filter(x => x.on).length, light = groupKind(g) === "light";
       const svc = id => id.split(".")[0] === "input_boolean" ? "input_boolean" : id.split(".")[0] === "light" ? "light" : id.split(".")[0] === "fan" ? "fan" : "switch";
-      // brightness: one slider for the whole group ("all", the average of the lit members) or one under every dimmable light ("each")
-      const dimIds = light ? m.filter(x => lightCaps(x.s).dim).map(x => x.id) : [], each = pop.sliders === "each", lit = m.filter(x => x.on && dimIds.includes(x.id));
+      const dimIds = light ? m.filter(x => lightCaps(x.s).dim).map(x => x.id) : [];
+      const tunable = light ? m.filter(x => !unavailable(x.s) && lightCaps(x.s).ct).map(x => ({
+        id: x.id,
+        min: x.s.attributes.min_color_temp_kelvin || (x.s.attributes.max_mireds ? Math.round(1e6 / x.s.attributes.max_mireds) : 2000),
+        max: x.s.attributes.max_color_temp_kelvin || (x.s.attributes.min_mireds ? Math.round(1e6 / x.s.attributes.min_mireds) : 6500),
+        kelvin: x.s.attributes.color_temp_kelvin || (x.s.attributes.color_temp ? Math.round(1e6 / x.s.attributes.color_temp) : null),
+        on: x.on,
+      })) : [];
+      const temperatures = new Map(tunable.map(x => [x.id, x]));
+      const temp = tunable.length > 0 && pop.lightControl === "temperature", each = pop.sliders === "each";
+      const lit = m.filter(x => x.on && dimIds.includes(x.id));
       const avg = lit.length ? Math.round(lit.reduce((a, x) => a + lightState(x.s).pct, 0) / lit.length) : 0;
+      const clampKelvin = (value, { min, max }) => Math.min(max, Math.max(min, value));
+      const temperatureSlider = (range, name, set) => html`<input type="range" class="ct" aria-label=${name}
+        min=${range.min} max=${range.max} .value=${String(clampKelvin(range.kelvin ?? range.min, range))}
+        @pointerdown=${e => e.stopPropagation()} @click=${e => e.stopPropagation()} @change=${e => set(e.target.valueAsNumber)}>`;
+      const setTemperature = (lights, kelvin) => {
+        const targets = new Map();
+        for (const lamp of lights) {
+          const value = clampKelvin(kelvin, lamp);
+          if (!targets.has(value)) targets.set(value, []);
+          targets.get(value).push(lamp.id);
+        }
+        for (const [value, ids] of targets) p.call("light", "turn_on", { entity_id: ids, color_temp_kelvin: value });
+      };
+      const temperatureGroup = () => {
+        const commonMin = Math.max(...tunable.map(x => x.min)), commonMax = Math.min(...tunable.map(x => x.max));
+        const active = tunable.filter(x => x.on && x.kelvin != null);
+        const kelvin = active.length ? Math.round(active.reduce((sum, x) => sum + x.kelvin, 0) / active.length) : null;
+        // With no shared adjustable range, use the full span and clamp each light to its limits.
+        const range = commonMin < commonMax ? { min: commonMin, max: commonMax, kelvin }
+          : { min: Math.min(...tunable.map(x => x.min)), max: Math.max(...tunable.map(x => x.max)), kelvin };
+        return html`<span>${t("Kleurtemperatuur")}</span><b>${kelvin == null ? "–" : clampKelvin(kelvin, range) + " K"}</b>
+          ${temperatureSlider(range, t("Kleurtemperatuur"), value => setTemperature(tunable, value))}`;
+      };
       // hold on a member: its own popup (light, fan or switch), with an arrow back to the group
       const ent = x => p.rooms.flatMap(r => r.ents.all).find(e => e.id === x.id) || { id: x.id, state: x.s };
       const open = x => p.openPopup({ type: x.id.startsWith("light.") ? "light" : x.id.startsWith("fan.") ? "fan" : "switch", e: ent(x), back: pop });
-      const row = x => html`<li class=${classMap({ on: x.on, tap: true, dim: each && dimIds.includes(x.id) })} ${pressDir(p, { tap: () => p.call(svc(x.id), "toggle", { entity_id: x.id }), hold: () => open(x) })}>
-        ${cardCfg(p, x.id).icon ? anyIco(cardCfg(p, x.id).icon) : html`<img class="ico" src=${icon(x.id.startsWith("light.") ? "lamp" : x.id.startsWith("fan.") ? "fan" : "plug")} alt="">`}<div>${x.name}</div><span class="st">${x.on ? (dimIds.includes(x.id) && x.on ? `${lightState(x.s).pct}%` : t("Aan")) : t("Uit")}</span>
-        ${each && dimIds.includes(x.id) ? html`<div class="slider"><input type="range" min="1" max="100" .value=${String(lightState(x.s).pct)} @change=${e => p.call("light", "turn_on", { entity_id: x.id, brightness_pct: +e.target.value })}></div>` : nothing}</li>`;
+      const row = x => {
+        const lamp = temperatures.get(x.id);
+        const hasSlider = each && (temp ? !!lamp : dimIds.includes(x.id));
+        let status = x.on ? t("Aan") : t("Uit");
+        if (x.on && temp && lamp?.kelvin) status = lamp.kelvin + " K";
+        if (x.on && !temp && dimIds.includes(x.id)) status = lightState(x.s).pct + "%";
+        return html`<li class=${classMap({ on: x.on, tap: true, dim: hasSlider })} ${pressDir(p, { tap: () => p.call(svc(x.id), "toggle", { entity_id: x.id }), hold: () => open(x) })}>
+        ${cardCfg(p, x.id).icon ? anyIco(cardCfg(p, x.id).icon) : html`<img class="ico" src=${icon(x.id.startsWith("light.") ? "lamp" : x.id.startsWith("fan.") ? "fan" : "plug")} alt="">`}<div>${x.name}</div><span class="st">${status}</span>
+        ${hasSlider ? html`<div class="slider">${temp ? temperatureSlider(lamp, `${t("Kleurtemperatuur")} · ${x.name}`, value => setTemperature([lamp], value)) : html`<input type="range" min="1" max="100" .value=${String(lightState(x.s).pct)} @change=${e => p.call("light", "turn_on", { entity_id: x.id, brightness_pct: +e.target.value })}>`}</div>` : nothing}</li>`;
+      };
       return wrap(g.name, on ? t("{n} van {m} aan", { n: on, m: m.length }) : t("Alles uit"), t("tik op een onderdeel om te schakelen, houd vast voor details"), html`
         <div class="modes n2"><button @click=${() => m.forEach(x => p.call(svc(x.id), "turn_on", { entity_id: x.id }))}>${t("Alles aan")}</button><button @click=${() => m.forEach(x => p.call(svc(x.id), "turn_off", { entity_id: x.id }))}>${t("Alles uit")}</button></div>
-        ${dimIds.length ? html`<div class="prow"><span>${t("Helderheid")}</span><div class="seg">${[["all", t("samen")], ["each", t("per lamp")]].map(([v, l]) => html`<button class=${(pop.sliders || "all") === v ? "on" : ""} @click=${() => p.openPopup({ ...pop, sliders: v })}>${l}</button>`)}</div>
-          ${each ? nothing : html`<span>${lit.length ? t("{n} lampen aan", { n: lit.length }) : t("Alles uit")}</span><b>${avg}%</b><input type="range" min="1" max="100" .value=${String(avg)} @change=${e => p.call("light", "turn_on", { entity_id: dimIds, brightness_pct: +e.target.value })}>`}</div>` : nothing}
+        ${dimIds.length ? html`<div class="prow light-group-controls">
+          ${tunable.length ? html`<div class="seg light-group-icons" role="group" aria-label=${g.name}>
+            ${[["brightness", t("Helderheid"), "mdi:brightness-6"], ["temperature", t("Kleurtemperatuur"), "mdi:thermometer"]].map(([v, label, icon]) => {
+              const selected = (v === "temperature") === temp;
+              return html`<button class=${selected ? "on" : ""} title=${label} aria-label=${label} aria-pressed=${String(selected)} @click=${() => p.openPopup({ ...pop, lightControl: v })}><ha-icon icon=${icon}></ha-icon></button>`;
+            })}
+          </div>` : html`<span>${t("Helderheid")}</span>`}
+          <div class="seg">${[["all", t("samen")], ["each", t("per lamp")]].map(([v, l]) => html`<button class=${(pop.sliders || "all") === v ? "on" : ""} @click=${() => p.openPopup({ ...pop, sliders: v })}>${l}</button>`)}</div>
+          ${each ? nothing : temp ? temperatureGroup() : html`<span>${lit.length ? t("{n} lampen aan", { n: lit.length }) : t("Alles uit")}</span><b>${avg}%</b><input type="range" min="1" max="100" .value=${String(avg)} @change=${e => p.call("light", "turn_on", { entity_id: dimIds, brightness_pct: +e.target.value })}>`}</div>` : nothing}
         <ul>${m.map(row)}</ul>`);
     }
     case "add": return addPopup(p, pop);
+    case "actionCard": return actionCardEditor(p, pop);
     case "hidden": return hiddenPopup(p, pop);
     case "cardcfg": return wrap(roomName, p.pageCards(p.room?.id || "home").find(c => c.key === pop.key)?.label || ({ ev: t("Auto"), garden: t("Tuin"), todo: t("Lijst") })[pop.key] || pop.key, "", nothing);
     case "value": {
