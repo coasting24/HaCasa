@@ -67,7 +67,10 @@ export function mergeConfig(...layers) {
 const FORK_ONLY = ["Agenda in de meldingen", "Diagnose", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Nachts dimmen", "Persoonlijkheid", "Persoonlijkheid: taal", "Randen van de kaartenrij", "Situatie uit helper", "Startfoto volgt weer en tijd", "Startpagina volgt de situatie", "Voordeur", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerinfo: UV-index", "Weerinfo: luchtkwaliteit", "Weerinfo: waarschuwingen", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "‘Ik ga weg’ zet het alarm aan", "Bediening", "Tegelgrootte", "’s Nachts", "Foto met licht aan", "Effecten", "Extra kopwaarden", "Weerinfo: pollen", "Nieuw in de mediatheek", "In de kamerbalk", "Mediatheek", "Muziek", "Music Assistant-ID", "Foto's", "Map", "Wisseltijd", "In de slaapstand", "Fotogegevens lezen", "Media", "Kamerbalk", "Foto en weer", "Situatie en gewoonten", "Mappen", "Alleen met sterren", "Alleen met trefwoord"];
 /** fork settings already offered to the original as a pull request (still open): the label also gets a "PR #n" tag that
     links to it; drop an entry once the PR is merged or closed */
-const UPSTREAM_PR = { "Foto met licht aan": 257, "Effecten": 257 };
+const UPSTREAM_PR = { "Foto met licht aan": 257, "Effecten": 257,
+  "Mediatheek": 286, "Nieuw in de mediatheek": 286,
+  "Muziek": 287, "Music Assistant-ID": 287,
+  "Foto's": 288, "Mappen": 288, "Map": 288, "Wisseltijd": 288, "In de slaapstand": 288, "Fotogegevens lezen": 288, "Alleen met sterren": 288, "Alleen met trefwoord": 288 };
 let forkSet = null, forkPr = null, forkLang = null;
 const forkOnly = label => { const l = t("Weerkaart"); if (forkLang !== l) { forkLang = l; forkSet = new Set(FORK_ONLY.map(k => t(k))); forkPr = new Map(Object.entries(UPSTREAM_PR).map(([k, n]) => [t(k), n])); } return typeof label === "string" && forkSet.has(label); };
 export const forkTag = label => {
