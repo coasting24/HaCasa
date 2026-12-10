@@ -56,6 +56,7 @@ export const outsideStyles = `
   .card.wxout:has(.owarn) .owarn{margin:8px 0 8px}
   .card.wxout:has(.owarn) .ofacts{row-gap:4px}
   .card.wxout .owarn{grid-area:w;display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:7px 10px;border-radius:10px;font-size:13px;font-weight:600;
+    color:color-mix(in srgb,var(--wc) 80%,#fff);background:color-mix(in srgb,var(--wc) 16%,transparent);border:1px solid color-mix(in srgb,var(--wc) 30%,transparent);min-width:0}
   .card.wxout .owarn ha-icon{--mdc-icon-size:18px;flex:none}
   .card.wxout .owarn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .card.wxout .owarn em{font-style:normal;font-weight:500;opacity:.85}
