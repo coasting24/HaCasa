@@ -254,26 +254,6 @@ export const styles = css`
   /* soft edges, as the original: right always, left once scrolled (strength eased in panel.js). Real fading: cards crossing an edge turn see-through there (the gradient --g is built per card by _fadeStrip) instead of a dark overlay */
   .strip>[data-fm],.strip>*>[data-fm]{-webkit-mask-image:var(--g);mask-image:var(--g);--o:64px;-webkit-mask-size:calc(100% + 2 * var(--o)) calc(100% + 2 * var(--o));mask-size:calc(100% + 2 * var(--o)) calc(100% + 2 * var(--o));-webkit-mask-position:calc(-1 * var(--o)) calc(-1 * var(--o));mask-position:calc(-1 * var(--o)) calc(-1 * var(--o));-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-clip:no-clip;mask-clip:no-clip}
   .strip::after{content:"";flex:none;width:var(--pad)}
-  /* performance mode (perf.js): the photo stands still, the row's cards show a blurred bitmap of it (--bgblur, fixed to
-     the screen where the photo is: --bgat) under their tint instead of a live backdrop-filter; cards with their own full
-     background keep theirs */
-  :host(.calm) .bg:not(.out){animation:fadeIn .4s ease-out both}
-  :host(.perf) .strip .card{--hcn-tint:var(--card)}
-  :host(.perf) .strip .card:not(.appart):not(.art){backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(var(--hcn-tint),var(--hcn-tint)),var(--bgblur) var(--bgat,0 0)/var(--bgsize) no-repeat fixed}
-  /* desktop: the cards are zoomed (--cz) and a zoomed element measures its fixed background in zoomed px, so the photo's place on the screen is divided by the zoom, or the bitmap drifts away from the photo */
-  @media (min-width:901px){ :host(.perf:not(.in-card)) .strip .card:not(.appart):not(.art){background-position:0 0,calc(var(--bgx,0px) / var(--cz,1)) calc(var(--bgy,0px) / var(--cz,1));background-size:auto,calc(var(--bgw) / var(--cz,1)) calc(var(--bgh) / var(--cz,1))} }
-  :host(.perf) .strip .card.on{--hcn-tint:var(--card-on)}
-  :host(.perf) .strip .card.tinted{--hcn-tint:var(--tintc)}   /* a lit card's colour (cards.js lightTint) over the bitmap */
-  :host(.perf) .strip .card.unavailable,:host(.perf) .strip .card.add{--hcn-tint:rgba(255,255,255,.04)}
-  /* no transform on these cards: Firefox drops a fixed background to "scroll" on a transformed element, so the bitmap
-     would jump. Entrance by opacity only, hover lift by top, no press shrink; same timing as the original */
-  :host(.perf) .strip .card{animation-name:fadeIn;transition:--hcn-tint .25s,top .25s var(--ease),border-color .25s,padding .3s}
-  :host(.perf) .strip .card:active{transform:none}
-  @media (hover:hover){
-    :host(.perf) .strip .card:hover{transform:none;top:-3px;--hcn-tint:rgba(255,255,255,.14)}
-    :host(.perf) .strip .card.on:hover{--hcn-tint:rgba(255,255,255,.4)}
-    :host(.perf) .strip .card.unavailable:hover,:host(.perf) .strip .card.add:hover{--hcn-tint:rgba(255,255,255,.04)}
-  }
   /* edge fades in this mode: two still strips over the row's edges showing the real background (photo + wash with the fade baked into a picture by _edges),
      fading inwards: the cards fade into the background exactly where the original's dark overlays sat (right always, left
      once scrolled, eased .25s). They never move, so they are painted once, not per scroll frame */

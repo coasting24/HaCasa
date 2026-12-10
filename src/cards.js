@@ -808,9 +808,6 @@ function homeAllCards(p, h) {
     <div class="n">${t("Energie")}</div><div class="s">${tw(`${Math.round(num(h.energy.power.state) ?? 0)} W`)}</div>
     <div class="lbl">${h.energy.today ? t("Vandaag {n} kWh", { n: num(h.energy.today.state)?.toFixed(1) }) : ""}</div><div class="i">${ico("mdi:flash-outline", "electric")}</div></div>`);
   if (gardenReady(p)) add("garden", t("Tuin"), gardenCard(p));
-  add("leaving", t("Alles dicht?"), leavingCard(p));
-  if (p.rooms.some(r => r.ents.covers.length)) add("covers", t("Alle rolluiken"), coversCard(p));   // these two come with the situations (evening) or once added
-  if ((h.lights || []).length) add("lightsall", t("Lampen"), lightsAllCard(p));   // shown with the situations (config.situations) or once added
   add("diary", t("Dagboek"), diaryCard(p));   // only shown once added (Add card → Diary): it loads the day's history
   return cards;
 }

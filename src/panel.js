@@ -801,7 +801,6 @@ class HacasaNova extends LitElement {
     // in over the old (.bg.out, gone after the fade)
     const ready = !bg || !this.bgOk(bg) || this.bgReady(bg), hold = !ready && this._shownBg ? this._shownBg : null;
     if (ready && bg !== this._shownBg) { if (this._shownBg && this.bgOk(this._shownBg)) { this._prevBg = this._shownBg; clearTimeout(this._bgT); this._bgT = setTimeout(() => { this._prevBg = null; this.requestUpdate(); }, 500); } this._shownBg = bg; }
-    if (isPage || room) this.classList.remove("night", "nalert");   // the night look belongs to the home page only
     const alarm = h.alarm, armed = alarm && alarm.state !== "disarmed" && !unavailable(alarm);
     const alarmLbl = alarm ? ({ disarmed: t("Uit"), armed_home: t("Thuis"), armed_away: t("Weg"), armed_night: t("Nacht"), armed_vacation: t("Vakantie"), arming: t("Inschakelen"), pending: t("Wachten"), triggered: t("Alarm"), unavailable: "?" }[alarm.state] || alarm.state) : null;
     const alarmCls = alarm ? ({ disarmed: "off", armed_home: "home", arming: "arming", pending: "arming", triggered: "triggered", unavailable: "off" }[alarm.state] || "armed") : "";
