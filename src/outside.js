@@ -1,65 +1,17 @@
-// "Outside": the weather card for when the background photo already shows the weather and the block next to the greeting
-// says how it feels (config.wxAnim = "outside"). It holds what is worth knowing and shown nowhere else, the most pressing
-// first: an official warning (KNMI via NL Weather, else DWD), pollen while they fly (DWD Pollenflug and Kleenex Pollenradar,
-// whichever is installed, or both), UV from 3, the air when it is poor; then today's high / low, the wind and sunrise /
-// sunset. The sensors are found by their integration (nl_weather, dwd_weather_warnings, dwd_pollenflug,
-// kleenex_pollenradar, openuv, an "aqi" sensor); the settings can pick others. Kleenex and KNMI: thanks to MartijnThomas.
+// fork: "Outside", the weather card for when the background photo already shows the weather and the block next to the
+// greeting says how it feels (config.wxAnim = "outside"). It holds what is worth knowing and shown nowhere else, the most
+// pressing first: an official warning, pollen while they fly, UV from 3, the air when it is poor; then today's high / low,
+// the wind and sunrise / sunset. The sources and the warning / pollen / UV / air parts are the original's (weather-info.js).
 import { html, nothing } from "lit";
 import { t, locale, timeOpts } from "./i18n.js";
 import { num, unavailable } from "./util.js";
 import { pressDir, wxDays } from "./cards.js";
 import { wxIcon, nightAt, nightCond } from "./sky.js";
-import { pollenCards, pollenSources } from "./pollen.js";
-import { kleenexStates } from "./kleenex-pollen.js";
-import { warningSource, warningData } from "./nl-weather-warnings.js";
+import { outsideSources, warnings, pollenToday, kleenexPollen, untilText, POLLEN_WORD, UV_WORD, AQI_WORD } from "./weather-info.js";
 
 const hm = d => d.toLocaleTimeString(locale(), timeOpts());
 const st = (p, id) => (id && p.hass.states[id]) || null;
 const ok = s => s && !unavailable(s) && s.state !== "unknown";
-const reg = p => Object.values(p.hass.entities || {});
-/** the first entity of an integration (optionally with a translation key) that has a state */
-const byPlatform = (p, platform, tk) => reg(p).find(e => e.platform === platform && (!tk || e.translation_key === tk) && p.hass.states[e.entity_id])?.entity_id || null;
-
-/** the sensors this card reads: the settings' choice, else what is found */
-export function outsideSources(p) {
-  const c = p.config || {}, hass = p.hass;
-  const warn = warningSource(hass.states, hass.entities, c.outWarn, p.home?.weather?.entity_id);
-  const pollen = c.outPollen?.length ? c.outPollen : reg(p).filter(e => e.platform === "dwd_pollenflug" && hass.states[e.entity_id]).map(e => e.entity_id);
-  const kleenex = pollenSources(hass.states, hass.entities, c.outPollenNative);
-  const uv = c.outUv || byPlatform(p, "openuv", "current_uv_index") || null;
-  const aqi = c.outAqi || Object.keys(hass.states).filter(id => id.startsWith("sensor.") && hass.states[id].attributes.device_class === "aqi").sort((a, b) => /u_?s_/.test(b) - /u_?s_/.test(a))[0] || null;
-  return { warn, pollen, kleenex, uv, aqi };
-}
-
-/** the active warnings of a DWD-style sensor: [{ name, level, color, start, end, headline, text }], the worst first */
-export function warnings(s) {
-  return warningData(s, Date.now(), locale()).warnings;
-}
-const warningFailed = (p, src) => src.warn && warningData(st(p, src.warn), Date.now(), locale()).status !== "ok";
-/** DWD Pollenflug: the kinds flying today or tomorrow: [{ name, today, tomorrow }], the strongest first */
-export function pollenToday(p, src) {
-  return src.pollen.map(id => st(p, id)).filter(ok).map(s => ({ name: s.attributes.friendly_name || s.entity_id, today: num(s.state) ?? 0, tomorrow: num(s.attributes.state_tomorrow) ?? 0 }))
-    .filter(x => x.today > 0 || x.tomorrow > 0).sort((x, y) => y.today - x.today || y.tomorrow - x.tomorrow);
-}
-/** Kleenex Pollenradar: one card per group (trees, grasses, weeds) with the elevated species as details:
- *  [{ name, group, today, tomorrow, details: [...] }]; a placeholder card while its sensors have no data */
-export function kleenexPollen(p, src) {
-  if (!src.kleenex.length) return [];
-  const states = kleenexStates(src.kleenex.map(id => st(p, id)), p.hass.states, p.hass.entities, new Date(), p.hass.config?.time_zone);
-  const names = { trees: t("Bomen"), grass: t("Grassen"), weeds: t("Kruiden") };
-  const cards = pollenCards(states, locale()).map(c => ({ ...c, name: names[c.group] || c.name }));
-  return cards.length ? cards : [{ name: t("Pollen"), today: null, tomorrow: null, details: [] }];
-}
-/** UV and air quality as numbers (null when unknown); UV falls back to the weather's own index */
-export function uvAqi(p, src, w) {
-  const u = st(p, src.uv), q = st(p, src.aqi);
-  return { uv: ok(u) ? num(u.state) : num(w?.attributes?.uv_index), aqi: ok(q) ? num(q.state) : null };
-}
-export const untilText = d => { const tom = new Date(); tom.setDate(tom.getDate() + 1); return d.toDateString() === new Date().toDateString() ? hm(d) : d.toDateString() === tom.toDateString() ? `${t("morgen")} ${hm(d)}` : d.toLocaleDateString(locale(), { weekday: "short" }) + " " + hm(d); };
-
-export const POLLEN_WORD = v => v == null ? "—" : v >= 2.5 ? t("hoog") : v >= 1.5 ? t("matig") : t("laag");
-export const UV_WORD = v => v >= 11 ? t("extreem") : v >= 8 ? t("zeer hoog") : v >= 6 ? t("hoog") : v >= 3 ? t("matig") : t("laag");
-export const AQI_WORD = v => v > 150 ? t("ongezond") : v > 100 ? t("bedenkelijk") : v > 50 ? t("matig") : t("goed");
 
 /** the facts, most pressing first: { k, icon, label, value, hot } */
 function facts(p, w, src) {
@@ -85,14 +37,6 @@ function facts(p, w, src) {
 const FOCUS = { pollen: "pollen", uv: "kpi-uv", aqi: "kpi-aqi", today: "week", wind: "kpi-wind", sun: "kpi-rise" };
 
 /** the active warnings as a line under the greeting: names and until when; a tap opens them in the weather popup */
-export function warningItem(p) {
-  const src = outsideSources(p), warn = warnings(st(p, src.warn));
-  // a warning source that is down (DWD drops out for hours now and then) is only reported in the weather popup
-  if (!warn.length) return null;
-  const until = warn.map(x => x.end).filter(Boolean).sort((x, y) => y - x)[0];
-  return { k: "warnings", icon: "mdi:alert-outline", title: warn.map(x => x.name).join(` ${t("en")} `), text: until ? t("tot {t}", { t: untilText(until) }) : t("waarschuwing"), tap: () => p.openPopup({ type: "weather", focus: "warn" }) };
-}
-
 export function outsideCard(p, w) {
   const src = outsideSources(p), warn = warnings(st(p, src.warn)), list = facts(p, w, src).slice(0, 4);
   const top = warn[0], until = warn.map(x => x.end).filter(Boolean).sort((x, y) => y - x)[0];
@@ -105,33 +49,13 @@ export function outsideCard(p, w) {
 }
 
 /** the warnings at the top of the weather popup: one strip each, with its time and the DWD text; a tap opens the sensor */
-export function warnBlock(p, src) {
-  const list = warnings(st(p, src.warn)), failed = warningFailed(p, src); if (!list.length && !failed) return nothing;
-  const span = x => [x.start && x.start > Date.now() ? t("vanaf {t}", { t: untilText(x.start) }) : "", x.end ? t("tot {t}", { t: untilText(x.end) }) : ""].filter(Boolean).join(" ");
-  return html`<div class="pwarns" data-sec="warn">${failed ? html`<button class="pwarn warning-unavailable" style="--wc:#9e9e9e" @click=${() => p.moreInfo(src.warn)}><div role="status"><b>${t("Waarschuwingen niet beschikbaar")}</b><small>${t("Controleer de waarschuwingsbron")}</small></div></button>` : nothing}${list.map(x => html`<button class="pwarn" style=${`--wc:${x.color}`} @click=${() => p.moreInfo(src.warn)}>
-    <ha-icon icon="mdi:alert-outline"></ha-icon><div><b>${x.name}</b>${span(x) ? html`<em> · ${span(x)}</em>` : nothing}${x.text ? html`<small>${x.text}</small>` : nothing}</div></button>`)}</div>`;
-}
-
 export const outsideStyles = `
-  .popup .pwarns{display:flex;flex-direction:column;gap:6px;margin:4px 0 14px}
-  .popup .pwarn{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;padding:10px 12px;border-radius:var(--r-sm);font:inherit;cursor:pointer;
-    color:color-mix(in srgb,var(--wc) 80%,#fff);background:color-mix(in srgb,var(--wc) 14%,transparent);border:1px solid color-mix(in srgb,var(--wc) 30%,transparent)}
-  .popup .pwarn ha-icon{--mdc-icon-size:20px;flex:none;margin-top:1px}
-  .popup .pwarn b{font-size:15px;font-weight:700}
-  .popup .pwarn em{font-style:normal;font-size:13px;font-weight:500;opacity:.9}
-  .popup .pwarn small{display:block;margin-top:3px;font-size:13px;font-weight:500;line-height:1.35;color:var(--fg-2);white-space:pre-line}
-  .popup .pollen{display:grid;grid-template-columns:1fr auto auto;gap:6px 16px;font-size:14px;margin-top:8px}
-  .popup .pollen span{color:var(--fg-2)}
-  .popup .pollen b,.popup .pollen em{font-weight:600;font-style:normal;text-align:right}
-  .popup .pollen em{color:var(--fg-3)}
-  .popup .pollen .hot{color:#ffd27a}
   .card.wxout{grid-template-rows:max-content 1fr max-content max-content;grid-template-areas:"i c" ". ." "w w" "f f"}
   .card.wxout .i{display:flex;align-items:center}   /* the same drawn weather icons as next to the greeting */
   .card.wxout:has(.owarn){grid-template-rows:max-content 0 max-content max-content}
   .card.wxout:has(.owarn) .owarn{margin:8px 0 8px}
   .card.wxout:has(.owarn) .ofacts{row-gap:4px}
   .card.wxout .owarn{grid-area:w;display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:7px 10px;border-radius:10px;font-size:13px;font-weight:600;
-    color:color-mix(in srgb,var(--wc) 80%,#fff);background:color-mix(in srgb,var(--wc) 16%,transparent);border:1px solid color-mix(in srgb,var(--wc) 30%,transparent);min-width:0}
   .card.wxout .owarn ha-icon{--mdc-icon-size:18px;flex:none}
   .card.wxout .owarn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .card.wxout .owarn em{font-style:normal;font-weight:500;opacity:.85}

@@ -8,6 +8,7 @@ import { icon, isOn, unavailable, num, relTime, shortDate, sinceText, domain } f
 import { name, deviceName } from "./model.js";
 import { washDataQuiet } from "./integrations/washdata.js";
 import { mlibReady, mlibCard } from "./integrations/medialib.js";
+import { leavingCard, coversCard, lightsAllCard } from "./situation.js";
 import { muReady, muCard } from "./integrations/musiclib.js";
 import { phoReady, phoCard } from "./integrations/photolib.js";
 import { applianceState, applianceEnd, eventDate, eventWhen, nextEvent } from "./extras2.js";
@@ -16,7 +17,6 @@ import { tw, motionOn } from "./motion.js";
 import { sky, wxIcon, feelsLike, precipUnit, precipText, nightAt, nightCond } from "./sky.js";
 import { authenticText } from "./authentic/index.js";
 import { outsideCard } from "./outside.js";
-import { leavingCard, coversCard, lightsAllCard } from "./situation.js";
 import "./visualizer.js";
 import { diaryCard } from "./diary.js";
 import { graphCard, stepGraph } from "./graph.js";
@@ -768,6 +768,9 @@ function homeAllCards(p, h) {
   if (evReady(p)) add("ev", t("Auto"), evCard(p));
   if (solarReady(p)) add("solar", t("Zon"), solarCard(p));
   if (mlibReady(p)) add("medialib", t("Nieuw in de mediatheek"), mlibCard(p));
+  add("leaving", t("Alles dicht?"), leavingCard(p));
+  if (p.rooms.some(r => r.ents.covers.length)) add("covers", t("Alle rolluiken"), coversCard(p));   // these come with the situations (config.situations) or once added
+  if ((h.lights || []).length) add("lightsall", t("Lampen"), lightsAllCard(p));
   if (muReady(p)) { const mc = muCard(p); if (mc) add("musiclib", t("Nieuw in de muziek"), mc); }
   if (phoReady(p)) { const pc = phoCard(p); if (pc) add("photolib", t("Foto's"), pc); }
   const openCard =(key, title, all, open, popup, mdi, svg) => { const closed = all.filter(e => !open.includes(e)), nm = e => name(p.hass, e);

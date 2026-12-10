@@ -1,13 +1,13 @@
 import { html, nothing } from "lit";
 import { t } from "./i18n.js";
-import { field, select, text, forkTag } from "./settings.js";
+import { field, select, text } from "./settings.js";
 import { sensorThreshold } from "./sensor-threshold.js";
 import { airQualityRule } from "./air-quality.js";
 
 export function headerSensorFields(p, sensors = [], update) {
   const patch = (index, changes) => update(sensors.map((sensor, position) => position === index ? { ...sensor, ...changes } : sensor));
   return html`<div class="header-sensor-settings">
-    <div class="sh">${t("Extra kopwaarden")}${forkTag(t("Extra kopwaarden"))}</div>
+    <div class="sh">${t("Extra kopwaarden")}</div>
     <div class="header-sensor-help">${t("Sensorwaarden naast temperatuur en luchtvochtigheid. Luchtkwaliteit wordt automatisch beoordeeld zoals op de luchtkwaliteitskaart.")}</div>
     ${sensors.map((sensor, index) => { const automatic = !!airQualityRule(p.hass.states[sensor.entity]?.attributes.device_class);
       return html`<div class="header-sensor form">

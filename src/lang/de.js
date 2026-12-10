@@ -696,4 +696,7 @@ export default {
   "Achtergrond": "Hintergrund",
   "pad of URL, bv. /local/images/rooms/avond.jpg": "Pfad oder URL, z. B. /local/images/rooms/abend.jpg",
   "+ tijdstip": "+ Uhrzeit",
+  // from coasting24's fork: unreachable devices, waste calendars, covers, groups, weather info, situations
+  "Luchtkwaliteit buiten": "Luftqualität draußen",
+  "voorstellen voor wat jullie rond deze tijd meestal doen": "Vorschläge für das, was ihr um diese Zeit meistens tut",
 };
