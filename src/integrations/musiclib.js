@@ -554,6 +554,7 @@ export const muStyles = `
   .bg.mublur{inset:-6%;filter:blur(44px) saturate(1.5) brightness(.95);animation:fadeIn .4s ease-out both}   /* no slow zoom: invisible on a blurred cover, and it made every glass element above it re-blur each frame */
   .bg.mublur[style*="data:image/jpeg"]{inset:0;filter:none}
   .bg.mublur::after{background:linear-gradient(180deg,rgba(var(--hc-shade-rgb),.12) 0%,rgba(var(--hc-shade-rgb),.45) 42%,rgba(var(--hc-shade-rgb),.86) 78%)}   /* light at the top where the cover's colour shows, dark under the rows */   /* blurred already (soft()): just scaled up */
+  :host(.nlight) .bg.mublur::after{background:linear-gradient(180deg,rgb(248 248 248 / .5) 0%,rgb(248 248 248 / .7) 42%,rgb(248 248 248 / .9) 78%)}   /* literal: Nova light has dark text: the same veil in light */
   .card.mlib.mu .mlbg{background-position:center}
   .card.mlib.mu.solid{backdrop-filter:none;-webkit-backdrop-filter:none}   /* the cover fills the card: a glass blur under it is never seen, yet it was paid for on ~60 cards (radio logos are not full, they keep it) */
   .card.mlib.mu .mlbg.logo{background-size:70% auto;background-color:var(--hc-fill-1)}
@@ -595,6 +596,8 @@ export const muStyles = `
   hcn-milk.mubgmilk[live]{opacity:.85}
   hcn-milk.mubgmilk canvas{filter:saturate(1.15) brightness(.62)}   /* MilkDrop's bright flashes stay under the title: dimmed, */
   hcn-milk.mubgmilk::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.42),rgba(0,0,0,.12) 62%,rgba(0,0,0,.22))}   /* and darker on the left, where the text is */
+  :host(.nlight) hcn-milk.mubgmilk canvas{filter:saturate(1.15)}
+  :host(.nlight) hcn-milk.mubgmilk::after{background:linear-gradient(90deg,rgb(248 248 248 / .72),rgb(248 248 248 / .6) 62%,rgb(248 248 248 / .68))}   /* literal: a light veil under dark text */
   .mltitle .mlfilt .seg .sep{width:1px;height:20px;background:var(--line);align-self:center;margin:0 4px 0 6px;flex:none}
   .mltitle .mlfilt .seg .muovf{position:relative;display:inline-flex;align-items:center;gap:2px;padding:0 10px 0 14px;border-radius:999px;color:var(--fg-3);font-size:12px;cursor:pointer;flex:none}
   .mltitle .mlfilt .seg .muovf ha-icon{--mdc-icon-size:16px;width:16px;height:16px}

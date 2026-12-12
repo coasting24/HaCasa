@@ -30,6 +30,8 @@ export const novaLightStyles = `
   :host(.nlight) .popup li.on{background:white;border-color:var(--hc-line)}   /* literal: a highlighted row in a light pane */
   /* rain on the weather card: the pale blue is for a dark card, on a light one it takes Classic's deeper blue (the colour sky, .wxdc, keeps its own) */
   :host(.nlight:not(.wxdc)) .card.wxsky :is(.c.wxc .mm:not(.dry),.snt .pp){color:#2f6fc4}   /* literal: rain */
+  /* the media pages' Play (Library, Music, the Photos slideshow) keeps the accent: as white glass its white text vanished */
+  :host(.nlight) .mltitle .pills button:is(.mlplay,.mvplay,.phplay).tap{background:var(--hc-accent);color:var(--hc-on-accent);border-color:transparent}
   /* the editor (studio.js) around the preview: light too, otherwise the dark buttons of its bottom bar vanish */
   :host(.nlight) .studio{background:var(--hc-page)}
   :host(.nlight) .studio .settings.side.page{background:color-mix(in srgb,var(--hc-page) 45%,var(--hc-ink-inverse));border-left-color:var(--hc-line)}
