@@ -111,7 +111,7 @@ export const classicStyles = `
   :host(.still) .bg.abs::before,:host(.calm) .bg.abs::before{animation:none}
   :host(.classic.lightbg) .bg::after{display:none}
   :host(.classic.lightbg){--hc-ink-rgb:22,23,26;--hc-ink-inverse-rgb:255,255,255;--icof:brightness(.1);${INK}}
-  :host(.classic.lightbg) .title h1{text-shadow:none}
+  :host(.classic.lightbg) :is(.title h1,.lvhero h1,.mltitle .mlsum){text-shadow:none}
   :host(.classic.lightbg) .sfade.r{background:linear-gradient(to left,var(--k-fade),transparent)}
   :host(.classic.lightbg) .sfade.l{background:linear-gradient(to right,var(--k-fade),transparent)}
 
