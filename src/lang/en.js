@@ -1784,9 +1784,7 @@ export default {
   "voorstellen voor wat jullie rond deze tijd meestal doen": "suggestions for what you usually do around this time",
   "zet eerst bij Schermbeveiliging in na hoeveel minuten die start": "first set under Screensaver after how many minutes it starts",
   "Achtergrond van mediatheek, muziek en foto's": "Background of library, music and photos",
-  "eigen beeld": "own picture",
   "zoals de startpagina": "like the start page",
-  "eigen beeld: de hoes, de film of de foto; of de achtergrond van je startpagina": "own picture: the cover, the film or the photo; or the background of your start page",
   "een kleur of foto, voor alle pagina's of per pagina": "a colour or photo, for all pages or per page",
   "Alle pagina's": "All pages",
   "Eén achtergrond voor alles": "One background for everything",
@@ -1799,4 +1797,7 @@ export default {
   "Overige": "Other",
   "Achtergrond kiezen": "Choose a background",
   "voor elke kamer zonder eigen achtergrond; die kies je hierboven. In een pad wordt {slug} de naam van de kamer.": "for every room without its own background; you pick that above. In a path {slug} becomes the name of the room.",
+  "hoes of filmbeeld": "cover or film picture",
+  "eigen achtergrond": "own background",
+  "hoes of filmbeeld: wisselt mee met wat je op die pagina bekijkt": "cover or film picture: changes with what you look at on that page",
 };

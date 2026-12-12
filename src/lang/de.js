@@ -1747,9 +1747,7 @@ export default {
   "getal": "Zahl",
   "Grafieken": "Diagramme",
   "Achtergrond van mediatheek, muziek en foto's": "Hintergrund von Mediathek, Musik und Fotos",
-  "eigen beeld": "Eigenes Bild",
   "zoals de startpagina": "Wie die Startseite",
-  "eigen beeld: de hoes, de film of de foto; of de achtergrond van je startpagina": "Eigenes Bild: das Cover, der Film oder das Foto; oder der Hintergrund deiner Startseite",
   "een kleur of foto, voor alle pagina's of per pagina": "Farbe oder Foto, für alle Seiten oder pro Seite",
   "Alle pagina's": "Alle Seiten",
   "Eén achtergrond voor alles": "Ein Hintergrund für alles",
@@ -1762,4 +1760,7 @@ export default {
   "Overige": "Weiteres",
   "Achtergrond kiezen": "Hintergrund wählen",
   "voor elke kamer zonder eigen achtergrond; die kies je hierboven. In een pad wordt {slug} de naam van de kamer.": "für jeden Raum ohne eigenen Hintergrund; den wählst du oben. In einem Pfad wird {slug} zum Raumnamen.",
+  "hoes of filmbeeld": "Cover oder Filmbild",
+  "eigen achtergrond": "Eigener Hintergrund",
+  "hoes of filmbeeld: wisselt mee met wat je op die pagina bekijkt": "Cover oder Filmbild: wechselt mit dem, was du auf der Seite ansiehst",
 };
