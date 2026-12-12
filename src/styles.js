@@ -264,7 +264,7 @@ const nova = css`
   .wx .t{font-size:72px;font-weight:500;letter-spacing:-3px;line-height:1}
   .wx .t sup{font-size:28px;font-weight:600;vertical-align:top;margin-left:2px;line-height:1.6}
   .wx .cnd{font-size:15px;font-weight:600;color:var(--fg-2);margin-top:2px}
-  .wx .cnd.q{font-size:17px;font-weight:700;color:#fff;line-height:1.25;max-width:360px;margin-left:auto}
+  .wx .cnd.q{font-size:17px;font-weight:700;color:var(--hc-ink);line-height:1.25;max-width:360px;margin-left:auto}
   .wx .cnd.q em{font-style:normal;font-weight:900}
   .wx .qs{font-size:13px;font-weight:500;color:var(--fg-2);margin-top:3px;max-width:360px;margin-left:auto;line-height:1.35}
   .wx .hl{font-size:13px;font-weight:600;letter-spacing:1.4px;text-transform:uppercase;color:var(--fg-3);margin-top:4px}
