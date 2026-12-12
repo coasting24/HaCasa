@@ -13,7 +13,7 @@ import { classMap } from "lit/directives/class-map.js";
 import { t, tn, locale, timeOpts, getLang, hourLabel } from "./i18n.js";
 import { num, isOn, atHome, domain } from "./util.js";
 import { condText, condIcon, wxDays } from "./cards.js";
-import { sky, wxIcon, feelsLike } from "./sky.js";
+import { sky, wxIcon, feelsLike, nightAt, nightCond } from "./sky.js";
 import { thisDevice, deviceKind } from "./dynamic.js";
 import { motionOn } from "./motion.js";
 import { chosen, photoMeta, dateOf, metaLine } from "./integrations/photolib.js";
@@ -212,8 +212,8 @@ function summary(p, c) {
         ${waste ? html`<div class="svev"><b>${waste.days === 0 ? t("vandaag") : t("morgen")}</b><span>${waste.label}</span></div>` : nothing}</div>` : nothing}
     </div>
     <div class="svr">
-      ${b.has("weather") && w ? html`<div class="svtile svwx">${wxIcon(w.state, 64)}<div><b>${temp(num(a.temperature))}</b><span>${condText(w.state)}${today ? html` · ${temp(num(today.temperature))} / ${temp(num(today.templow))}` : nothing}</span></div>
-        ${(p.wx?.hourly || []).length ? html`<div class="svhrs">${p.wx.hourly.slice(1, 6).map(f => { const d = new Date(f.datetime); return html`<div><small>${hourLabel(d, d.getHours() + ":00")}</small>${wxIcon(f.condition, 26)}<b>${temp(num(f.temperature))}</b></div>`; })}</div>` : nothing}</div>` : nothing}
+      ${b.has("weather") && w ? html`<div class="svtile svwx">${wxIcon(nightCond(w.state, nightAt(p.hass)), 64)}<div><b>${temp(num(a.temperature))}</b><span>${condText(w.state)}${today ? html` · ${temp(num(today.temperature))} / ${temp(num(today.templow))}` : nothing}</span></div>
+        ${(p.wx?.hourly || []).length ? html`<div class="svhrs">${p.wx.hourly.slice(1, 6).map(f => { const d = new Date(f.datetime); return html`<div><small>${hourLabel(d, d.getHours() + ":00")}</small>${wxIcon(nightCond(f.condition, nightAt(p.hass, f.datetime, f.is_daytime)), 26)}<b>${temp(num(f.temperature))}</b></div>`; })}</div>` : nothing}</div>` : nothing}
       ${b.has("people") && ppl.length ? html`<div class="svtile"><div class="svcap">${t("Wie er thuis is")}</div><div class="svppl">${ppl.slice(0, 6).map(s => { const at = atHome(s), pic = s.attributes.entity_picture;
         return html`<div class=${at ? "on" : ""}>${pic ? html`<img src=${pic} alt="">` : html`<i>${initials(s.attributes.friendly_name)}</i>`}<span>${s.attributes.friendly_name?.split(" ")[0] || s.entity_id}</span><small>${at ? t("thuis") : s.state === "not_home" ? t("weg") : s.state}</small></div>`; })}</div></div>` : nothing}
       ${b.has("notifications") && items.length ? html`<div class="svtile"><div class="svcap">${tn(items.length, "{n} melding", "{n} meldingen")}</div>${items.map(x => html`<div class="svnote"><ha-icon icon=${x.icon || "mdi:bell-outline"}></ha-icon><span>${x.name}<small>${x.text}</small></span></div>`)}</div>` : nothing}
@@ -250,7 +250,7 @@ function weatherMode(p, c) {
     ${c.weather.show === "now" ? nothing : c.weather.show === "week" && days.length ? html`<div class="svrow">${days.map(f => { const d = new Date(f.datetime);
         return html`<div><span>${d.toLocaleDateString(locale(), { weekday: "short" })}</span>${wxIcon(f.condition, 40)}<b>${temp(num(f.temperature))}</b><small>${temp(num(f.templow))}</small></div>`; })}</div>`
       : hrs.length ? html`<div class="svrow">${hrs.map(f => { const d = new Date(f.datetime), pc = num(f.precipitation_probability);
-        return html`<div><span>${hourLabel(d, String(d.getHours()).padStart(2, "0") + ":00")}</span>${wxIcon(f.condition, 40)}<b>${temp(num(f.temperature))}</b><small>${pc != null ? pc + "%" : ""}</small></div>`; })}</div>` : nothing}
+        return html`<div><span>${hourLabel(d, String(d.getHours()).padStart(2, "0") + ":00")}</span>${wxIcon(nightCond(f.condition, nightAt(p.hass, f.datetime, f.is_daytime)), 40)}<b>${temp(num(f.temperature))}</b><small>${pc != null ? pc + "%" : ""}</small></div>`; })}</div>` : nothing}
   </div>`;
 }
 
