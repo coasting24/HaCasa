@@ -11,7 +11,7 @@ import { liveTick } from "./cards2.js";
 import { energyFlow } from "./cards2.js";
 import { calendarBody, whenText } from "./calendar.js";
 import { outsideSources, warnBlock, pollenToday, kleenexPollen, uvAqi, POLLEN_WORD, UV_WORD, AQI_WORD } from "./weather-info.js";
-import { sky, wxIcon, feelsLike, precipUnit, precipText, nightAt, nightCond } from "./sky.js";
+import { sky, wxIcon, feelsLike, precipUnit, precipText, nightAt, nightCond, condNow } from "./sky.js";
 
 const hm = d => new Date(d).toLocaleTimeString(locale(), timeOpts());
 /** colour weather glyphs for the popup (the cards keep the thin-line icons) */
@@ -84,7 +84,7 @@ export function weatherPopup(p, pop, ui) {
     sun ? { v: hm(sun.attributes.next_setting), u: "", n: t("Zonsondergang") } : null,
     a.visibility != null ? { v: a.visibility, u: a.visibility_unit || "km", n: t("Zicht") } : null,
   ].filter(Boolean).slice(0, 9);
-  const head = html`<div class="wxhd"><div><b>${Math.round(num(a.temperature) ?? 0)}°${dot()}${condText(w.state)}</b><span>${[feels != null ? t("Voelt als {v}", { v: Math.round(feels) + "°" }) : null, rainLine(rain) || null].filter(Boolean).map((x, i) => html`${i ? dot() : nothing}${x}`)}${pop.loading && !feels ? t("Laden…") : nothing}</span></div></div>`;
+  const head = html`<div class="wxhd"><div><b>${Math.round(num(a.temperature) ?? 0)}°${dot()}${condText(condNow(p, w))}</b><span>${[feels != null ? t("Voelt als {v}", { v: Math.round(feels) + "°" }) : null, rainLine(rain) || null].filter(Boolean).map((x, i) => html`${i ? dot() : nothing}${x}`)}${pop.loading && !feels ? t("Laden…") : nothing}</span></div></div>`;
   // opened from the warning line: scroll to that part once and let it light up
   if (pop.focus && !SCROLLED.has(pop)) { SCROLLED.add(pop); setTimeout(() => { const el = p.renderRoot.querySelector(`.popup [data-sec="${pop.focus}"]`); if (!el) return; el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("secflash"); setTimeout(() => el.classList.remove("secflash"), 1600); }, 350); }
   return ui.wrap(t("Weer"), html`${pop.form ? nothing : html`<div class="skybg">${sky(p, w.state, "popup")}</div>`}${head}`, "", html`

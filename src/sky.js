@@ -7,6 +7,7 @@ import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { num } from "./util.js";
 import { locale } from "./i18n.js";
 import { motionOn } from "./motion.js";
+import { sunAt, homeAt } from "./astro.js";
 import { INK, ALIASES } from "./tokens.js";
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -104,19 +105,19 @@ function glyph(c) {
   }
   return `<svg viewBox="16 16 168 168" aria-hidden="true">${g}</svg>`;
 }
-/** is it night at this moment (now when `when` is empty)? A forecast's own is_daytime first, else sun.sun: its state for
- *  now, today's sunrise and sunset times of day for a forecast hour */
+/** is it night at this moment (now when `when` is empty)? A forecast's own is_daytime first, then sun.sun for now and the hour
+ *  we're in, and for the other hours where the sun stands at home then: right in every time zone and in the far north */
 export function nightAt(hass, when, isDay) {
   if (isDay === true) return false; if (isDay === false) return true;
   const sun = hass?.states?.["sun.sun"]; if (!sun) return false;
-  const d = when ? new Date(when) : new Date();
-  if (!when || Math.abs(d - Date.now()) < 30 * 60000) return sun.state === "below_horizon";
-  const rise = sun.attributes.next_rising, set = sun.attributes.next_setting; if (!rise || !set) return false;
-  const tod = x => { const t = new Date(x); return t.getHours() * 60 + t.getMinutes(); };
-  const m = tod(d); return m < tod(rise) || m >= tod(set);
+  const d = when ? new Date(when) : null, ago = d ? Date.now() - d : 0;
+  if (!d || (ago >= 0 && ago < 36e5)) return sun.state === "below_horizon";
+  return sunAt(d, ...homeAt({ hass })).alt < -0.83;
 }
 /** HA has only "clear-night": at night a sunny sky gets the moon, a partly cloudy one the moon behind a cloud */
 export const nightCond = (c, night) => !night ? c : c === "sunny" ? "clear-night" : c === "partlycloudy" ? "partlycloudy-night" : c;
+/** the weather now, as its icon and its words show it */
+export const condNow = (p, w) => nightCond(w.state, nightAt(p.hass));
 /* =========================================================== the drawn style =========================================================== */
 // Settings → Look → Weather style "drawn" (the Classic theme's default): flat illustrations in three tones (shade, body,
 // highlight) at Classic's calm pace. Icons: the sun's rounded rays turn and breathe, a halo ripples out; the moon has craters
@@ -418,6 +419,7 @@ const SCENES = new Map();
 /** the moving sky for a condition; `slot` keeps two places (card, popup) from sharing one random layout */
 export function sky(p, cond, slot = "card", calm = false) {
   ensureTextures(p);
+  if (cond === "sunny" && p.home?.sun?.state === "below_horizon") cond = "clear-night";   // no sun in a night sky
   const k = skyKind(cond), night = p.home?.sun?.state === "below_horizon" || cond === "clear-night", still = calm || !motionOn();
   const drawn = WXS === "drawn" && slot !== "page", light = (p.classList.contains("classic") && !p.classList.contains("cdark")) || p.classList.contains("nlight");   // the page keeps the calm simple sky over its photo
   const key = drawn ? `${slot}|${cond}|${night}|${still}|drawn|${WXSKY}|${light}` : `${slot}|${k}|${night}|${still}|${WXS}`;
