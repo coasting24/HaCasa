@@ -1783,4 +1783,8 @@ export default {
   "gebouwd op": "built on",
   "voorstellen voor wat jullie rond deze tijd meestal doen": "suggestions for what you usually do around this time",
   "zet eerst bij Schermbeveiliging in na hoeveel minuten die start": "first set under Screensaver after how many minutes it starts",
+  "Achtergrond van mediatheek, muziek en foto's": "Background of library, music and photos",
+  "eigen beeld": "own picture",
+  "zoals de startpagina": "like the start page",
+  "eigen beeld: de hoes, de film of de foto; of de achtergrond van je startpagina": "own picture: the cover, the film or the photo; or the background of your start page",
 };

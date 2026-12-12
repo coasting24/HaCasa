@@ -1010,15 +1010,16 @@ class HacasaNova extends LitElement {
     const room = this.room, h = this.home;
     const isPage = this.settings || this.page;
     if (isPage || room) this.classList.remove("night", "nalert");   // the night look belongs to the home page only
-    const lib = this.libPage(), bg = isPage ? (lib ? lib.bg(this) : "") : this.bgUrl(room);
-    this._bgTone = isPage ? (!this.settings && !lib && PAGE_BG.includes(this.page) && !this.isDark ? "light" : null) : abstractTone(this.bgRaw(room));   // Sensors, Energy, Security, System: a light backdrop in Classic light   // a built-in background: light ones get dark text in Classic (updated)   // a library page has the picture of its title as photo
+    const lib = this.libPage(), asHome = !!lib && this.config.libBg === "home";   // asHome: a library page with the start page's background
+    const bg = isPage ? (asHome ? this.bgUrl(null) : lib ? lib.bg(this) : "") : this.bgUrl(room);
+    this._bgTone = asHome ? abstractTone(this.bgRaw(null)) : isPage ? (!this.settings && !lib && PAGE_BG.includes(this.page) && !this.isDark ? "light" : null) : abstractTone(this.bgRaw(room));   // Sensors, Energy, Security, System: a light backdrop in Classic light   // a built-in background: light ones get dark text in Classic (updated)   // a library page has the picture of its title as photo
     // a photo shows only once it is ready (bgReady); meanwhile the last shown background holds. The switch fades the new one
     // in over the old (.bg.out, gone after the fade)
     // and nothing at all until it is known: before the saved settings arrive the defaults would flash by (the room colour,
     // then rooms/home.jpg), and a built-in or media-folder background has no address for a moment (drawn or signed first)
     // never longer than 4 s: for the settings after opening, and for each background that has no address yet
     const until = k => { const m = this._bgWait || (this._bgWait = new Map()); if (!m.has(k)) { m.set(k, Date.now() + 4000); setTimeout(() => this.requestUpdate(), 4100); } return Date.now() < m.get(k); };
-    const raw = isPage ? "" : this.bgRaw(room);
+    const raw = asHome ? this.bgRaw(null) : isPage ? "" : this.bgRaw(room);
     const pending = !this.preview && ((this.userConfig === undefined && until("settings")) || (!!raw && !bg && until(raw)));
     const ready = !pending && (!bg || !this.bgOk(bg) || this.bgReady(bg));
     // which background this is: a photo, the colour of a room without one (by its name) or a page's own backdrop
@@ -1042,7 +1043,7 @@ class HacasaNova extends LitElement {
     const phone = vpPhone();
     return html`${wxDefs}
       ${this._bgOuts || nothing}
-      ${!ready ? nothing : keyed(bgKey, isPage && !bg ? html`<div class=${PAGE_BG.includes(this.page) ? `bg plain pk pk-${this.page}` : "bg plain"}></div>` : html`<div class=${classMap({ bg: true, abs: !!this._bgTone, grad: !this.bgOk(bg), [lib?.bgClass || "x"]: !!lib?.bgClass })} style=${this.bgStyle(bg, room?.slug) + (this.bgOk(bg) ? this.bgLook(room ? room.id : "home") : "")}>${!isPage && this.bgOk(bg) ? liveLayer(this, room, bg, { noLit: !room && this.moodImages().some(u => bg.startsWith(u.replace(/\.jpg$/, "."))) }) : nothing}</div>`)}
+      ${!ready ? nothing : keyed(bgKey, isPage && !bg ? html`<div class=${PAGE_BG.includes(this.page) ? `bg plain pk pk-${this.page}` : "bg plain"}></div>` : html`<div class=${classMap({ bg: true, abs: !!this._bgTone, grad: !this.bgOk(bg), [lib?.bgClass || "x"]: !!lib?.bgClass && !asHome })} style=${this.bgStyle(bg, room?.slug) + (this.bgOk(bg) ? this.bgLook(room ? room.id : "home") : "")}>${!isPage && this.bgOk(bg) ? liveLayer(this, room, bg, { noLit: !room && this.moodImages().some(u => bg.startsWith(u.replace(/\.jpg$/, "."))) }) : nothing}</div>`)}
       ${isPage || !ready ? nothing : weatherLayer(this, room)}
       ${!isPage && ready ? this.pageWeather(room ? room.id : "home") : nothing}
       <nav class=${classMap({ nav: true, open: this.drawer, srch: !!this.searchOpen, topnav: this.config.phoneNav === "top" })} style=${"--side:" + sideRoom(this) + "px"}>

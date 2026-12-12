@@ -56,7 +56,7 @@ export async function loadUserConfig(hass) {
  *  why: "restore", "import" or "reset" always gets its own entry (that is what makes those undoable too) */
 export async function saveUserConfig(hass, value, why) {
   if (!viewing()) try { await remember(hass, value, why); } catch (e) { console.warn("[hacasa-nova] settings history not kept", e); }   // never in the way of saving
-  const r = await saveProfile(hass, USER_DATA_KEY, value, v => hass.callWS({ type: "frontend/set_user_data", key: USER_DATA_KEY, value: v }));
+  const r = await saveProfile(hass, USER_DATA_KEY, value, v => hass.callWS({ type: "frontend/set_user_data", key: USER_DATA_KEY, value: v }), () => readOwn(hass), !!why);
   if (!viewing()) LAST = value;
   return r;
 }
@@ -91,7 +91,7 @@ export function settingsHistory(p) {
 const AREAS = [
   [["theme", "themeMode", "themeCss", "font", "reflect", "noReflect", "wxStyle", "wxSky", "pageWeather", "cardRows", "noMotion", "perfMode"], "Uiterlijk"],
   [["language", "timeFormat"], "Taal en tijd"],
-  [["pages", "roomImage", "homeImage", "more"], "Pagina's"],
+  [["pages", "roomImage", "homeImage", "more", "libBg"], "Pagina's"],
   [["rooms", "maxRooms", "title", "nav", "topbar"], "Bovenbalk"],
   [["dyn", "devices"], "Dynamisch"],
   [["cards", "groups", "graphs", "templates"], "Kaarten"],
@@ -138,7 +138,7 @@ let INDEX = null, CUR_CAT = null, CUR_GRP = null;
 /** settings that only this fork has (not in the original HaCasa): their label gets a small "Fork" tag (in settings and
     setting forms only, never on the cards themselves), so it is clear what
     differs from Damian's version. Dutch keys, compared after translation; keep in step when a setting is added or upstreamed */
-const FORK_ONLY = ["Diagnose", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Persoonlijkheid", "Persoonlijkheid: taal", "Randen van de kaartenrij", "Startfoto volgt weer en tijd", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "Kamerbalk", "Foto en weer", "Gewoonten"];
+const FORK_ONLY = ["Diagnose", "Bij muziek: MilkDrop", "Kamericoon", "Kamerknoppen", "Knopgrootte", "Muziek visualiseren", "Persoonlijkheid", "Persoonlijkheid: taal", "Randen van de kaartenrij", "Startfoto volgt weer en tijd", "Voorstellen uit gewoonten", "Weer op de startpagina", "Weer over de foto", "Kleur van het dagdeel", "Weerkaart", "Weerkaart: taal", "Weerkaart: tekst", "Kamerbalk", "Foto en weer", "Gewoonten", "Achtergrond van mediatheek, muziek en foto's"];
 /** fork settings already offered to the original as a pull request (still open): the label also gets a "PR #n" tag that
     links to it; drop an entry once the PR is merged or closed */
 const UPSTREAM_PR = {};
@@ -334,7 +334,8 @@ export function renderSettings(p) {
           return field(l, pills([{ v: "bar", l: t("in de kamerbalk") }, { v: "more", l: t("onder Meer") }, { v: "off", l: t("uit") }], cur, "bar", v => set(k, { ...c, off: v === "off" ? true : undefined, room: v === "more" ? false : undefined })), sub); }).concat(
           // the overview pages: under More unless moved into the room bar or switched off
           OVERVIEW_PAGES.map(k => { const pm = d.pageModes || {}, cur = pm[k] || "more";
-            return field(t(PAGES[k].label), pills([{ v: "bar", l: t("in de kamerbalk") }, { v: "more", l: t("onder Meer") }, { v: "off", l: t("uit") }], cur, "more", v => { const next = { ...pm, [k]: v === "more" ? undefined : v }; set("pageModes", Object.values(next).some(Boolean) ? next : undefined); }), t(PAGES[k].sub)); })),
+            return field(t(PAGES[k].label), pills([{ v: "bar", l: t("in de kamerbalk") }, { v: "more", l: t("onder Meer") }, { v: "off", l: t("uit") }], cur, "more", v => { const next = { ...pm, [k]: v === "more" ? undefined : v }; set("pageModes", Object.values(next).some(Boolean) ? next : undefined); }), t(PAGES[k].sub)); }),
+          field(t("Achtergrond van mediatheek, muziek en foto's"), pills([{ v: "", l: t("eigen beeld") }, { v: "home", l: t("zoals de startpagina") }], d.libBg || "", "", v => set("libBg", v || undefined)), t("eigen beeld: de hoes, de film of de foto; of de achtergrond van je startpagina"))),
         { foot: t("in de kamerbalk: als laatste kamer; onder Meer: via het Meer-menu; uit: ook geen kaart op de startpagina") })}
       ${grp(t("Meer-menu"), () => html`
         ${more.map((m, i) => html`<div class="row r4">${text(m.label, v => setMore(i, "label", v), "label")}${iconInput(p, m.icon, v => setMore(i, "icon", v), "mdi:link")}${text(m.path, v => setMore(i, "path", v), "/pad")}<button @click=${() => set("more", more.filter((_, j) => j !== i))}>×</button></div>`)}

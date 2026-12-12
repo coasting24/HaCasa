@@ -7,6 +7,7 @@ import { t, locale } from "./i18n.js";
 import { PAGES } from "./pages.js";
 import { CATEGORIES } from "./settings.js";
 import { relTime } from "./util.js";
+import { loadedPersonal } from "./profiles.js";
 
 const isObj = x => x && typeof x === "object" && !Array.isArray(x);
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -27,7 +28,7 @@ const LABELS = () => ({
   pages: t("Pagina's"), cards: t("Kaarten"), home: t("Startpagina"), topbar: t("Bovenbalk"), wxStyle: t("Weerstijl"), wxSky: t("Weerlucht"), timeFormat: t("Tijdnotatie"),
   modes: t("Modi"), photos: t("Foto's"), music: t("Muziek"), media: t("Media"), perfMode: t("Prestatiemodus"), dyn: t("Dynamisch"),
   groups: t("Groepen"), graphs: t("Grafieken"), attention: t("Aandacht"), roomImage: t("Kamerfoto"), noMotion: t("Beweging"),
-  devices: t("Apparaten"), pills: t("Statuspillen"), more: t("Meer-menu"), pageModes: t("Extra pagina's"), navMode: t("Navigatie"), phoneNav: t("Telefoon"),
+  devices: t("Apparaten"), pills: t("Statuspillen"), more: t("Meer-menu"), pageModes: t("Extra pagina's"), libBg: t("Achtergrond van mediatheek, muziek en foto's"), navMode: t("Navigatie"), phoneNav: t("Telefoon"),
   image: t("Achtergrond"), greeting: t("Begroeting"), lowBattery: t("Batterij bijna leeg"), weather: t("Weer"), situations: t("Situaties"), reflect: t("Reflectie"), cardRows: t("Kaartrijen"),
   templates: t("Templatekaarten"), idleMinutes: t("Schermbeveiliging"), saver: t("Schermbeveiliging"), after: t("Starten na"), wake: t("Wakker worden"), night: t("Nacht"), overlay: t("Over elke modus"), schedule: t("Schema"), hidden: t("Verborgen kaarten"), order: t("Volgorde"), dim: t("Helderheid"),
   bgPos: t("Uitsnede"), lines: t("Eigen regels"), add: t("Toegevoegde kaarten"), keep: t("Toegevoegde kaarten"), ticker: t("Meldingenregel"),
@@ -52,7 +53,7 @@ function whereOf(path) {
   if (a === "saver") return { tab: "saver", grp: SAVER[b] };
   if (a in LOOK) return { tab: "look", grp: LOOK[a] };
   if (a === "more") return { tab: "rooms", grp: "Meer-menu" };
-  if (a === "pageModes" || a === "media" && b === "off") return { tab: "rooms", grp: "Extra pagina's" };
+  if (a === "pageModes" || a === "libBg" || a === "media" && b === "off") return { tab: "rooms", grp: "Extra pagina's" };
   if (a === "roomImage") return { tab: "rooms", grp: "Pagina's" };
   if (["situations", "situationEntity", "nightDim", "leavingArm", "leavingDoor"].includes(a)) return { tab: "home", grp: "Situatie" };
   if (a === "home") { const h = HOME[b]; return Array.isArray(h) ? { tab: h[0], grp: h[1] } : { tab: "home", grp: h || "Kop, titel en foto" }; }
@@ -136,16 +137,26 @@ const keyOf = p => `hcn:sdraft:${p.hass?.user?.id || "user"}`;
 const read = p => { try { return JSON.parse(localStorage.getItem(keyOf(p)) || "null"); } catch { return null; } };
 export const forgetDraft = p => { try { localStorage.removeItem(keyOf(p)); } catch { /* private mode */ } p._keptDraft = null; };
 const savedUser = p => p._studioLive ? p._saved?.user : p.userConfig;   // the studio runs the panel on the draft: what is saved sits aside
+/** a kept draft on top of what is saved now: only what was changed in it (against what was saved then), so going on with it
+ *  doesn't undo what was saved elsewhere in the meantime. A draft from before this was kept can't be told apart: it goes
+ *  when anything was saved after it */
+function onSaved(k, saved) {
+  if (!k?.user) return null;
+  if (k.base === undefined) return Object.values(loadedPersonal()?._at || {}).some(ts => ts > k.at) ? null : k;
+  let user = saved || {};
+  for (const c of diffList(k.user, k.base || {})) user = revertAt(user, c.path, c.to);
+  return { ...k, user };
+}
 /** called after every render: keeps the draft while it differs from what is saved (only once the offer of an old one is answered) */
 export function keepDraft(p, userOf) {
   if (p.userConfig === undefined || !p.hass) return;
   const saved = savedUser(p);
-  if (!p._draftChecked) { p._draftChecked = true; const k = read(p); if (k?.user && !same(k.user, saved)) { p.draftOffer = k; p.requestUpdate(); } else if (k) forgetDraft(p); }
+  if (!p._draftChecked) { p._draftChecked = true; const was = read(p), k = onSaved(was, saved); if (k && diffList(k.user, saved || {}).length) { p.draftOffer = k; p.requestUpdate(); } else if (was) forgetDraft(p); }
   if (p.draftOffer || !p.settings || !p.draft || p._keptDraft === p.draft) return;
   p._keptDraft = p.draft;
   const user = userOf(p.draft);
   if (same(user, saved)) { try { localStorage.removeItem(keyOf(p)); } catch { /* private mode */ } return; }
-  try { localStorage.setItem(keyOf(p), JSON.stringify({ at: Date.now(), user, stab: p.stab || null })); } catch { /* full or private */ }
+  try { localStorage.setItem(keyOf(p), JSON.stringify({ at: Date.now(), user, base: saved || null, stab: p.stab || null })); } catch { /* full or private */ }
 }
 /** the question after a reload, as a dialog in the middle of the screen: what is waiting, then go on or throw it away */
 export function draftOffer(p) {

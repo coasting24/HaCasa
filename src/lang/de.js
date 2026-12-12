@@ -1746,4 +1746,8 @@ export default {
   "zet eerst bij Schermbeveiliging in na hoeveel minuten die start": "stelle zuerst unter Bildschirmschoner ein, nach wie vielen Minuten er startet",
   "getal": "Zahl",
   "Grafieken": "Diagramme",
+  "Achtergrond van mediatheek, muziek en foto's": "Hintergrund von Mediathek, Musik und Fotos",
+  "eigen beeld": "Eigenes Bild",
+  "zoals de startpagina": "Wie die Startseite",
+  "eigen beeld: de hoes, de film of de foto; of de achtergrond van je startpagina": "Eigenes Bild: das Cover, der Film oder das Foto; oder der Hintergrund deiner Startseite",
 };
