@@ -15,7 +15,10 @@ import { domain, slug, roomSlug, SUFFIX, VERSION, labelClick, buildLabel } from 
 import { topbarFields } from "./topbar.js";
 import { pagePanel } from "./popups.js";
 import { photoField } from "./photopick.js";
-import { bgMode } from "./livephoto.js";
+import { bgEditor, bgLookFields, bgMoveField } from "./livephoto.js";
+import { isAbstract } from "./abstract.js";
+import { isLand } from "./saver-land.js";
+import { ROOM_PHOTO, HOME_PHOTO, homeOwn, pageBg, pageMode, ownBg, freeBg, allDefault, newDefault, sharedBg } from "./pagebg.js";
 import { QUICK_TYPES, QUICK_DOMAINS, triggerCandidates, selfUpdate } from "./features.js";
 import { headerSensorFields } from "./header-settings.js";
 import { PAGES, OVERVIEW_PAGES } from "./pages.js";
@@ -30,7 +33,7 @@ import { loadProfile, saveProfile, viewing, profilesOn, isAdmin, people, HOUSE_G
 import { iconInput } from "./iconpicker.js";
 import { solarSettings } from "./cards2.js";
 import { timerScriptId, installTimerScript } from "./plugtimer.js";
-import { themeEditor, parseTheme } from "./themes.js";
+import { themeEditor, parseTheme, themeChoice, builtIn, putBack, openThemes } from "./themes.js";
 
 export const USER_DATA_KEY = "hacasa_nova" + SUFFIX.replace("-", "_");   // hacasa_nova, hacasa_nova_dev, hacasa_nova_fork
 
@@ -91,9 +94,9 @@ export function settingsHistory(p) {
 }
 /** which part of the settings a stored key belongs to, as the settings page names it */
 const AREAS = [
-  [["theme", "themeMode", "themeCss", "font", "reflect", "noReflect", "wxStyle", "wxSky", "pageWeather", "cardRows", "noMotion", "perfMode"], "Uiterlijk"],
+  [["theme", "themeMode", "themeCss", "themeKeep", "font", "reflect", "noReflect", "wxStyle", "wxSky", "pageWeather", "cardRows", "noMotion", "perfMode"], "Uiterlijk"],
   [["language", "timeFormat"], "Taal en tijd"],
-  [["pages", "roomImage", "homeImage", "more", "libBg"], "Pagina's"],
+  [["pages", "roomImage", "homeImage", "pageBg", "more", "libBg"], "Pagina's"],
   [["rooms", "maxRooms", "title", "nav", "topbar"], "Bovenbalk"],
   [["dyn", "devices"], "Dynamisch"],
   [["cards", "groups", "graphs", "templates"], "Kaarten"],
@@ -233,6 +236,7 @@ export function renderSettings(p) {
   const split = profilesOn(), admin = isAdmin(), houseG = new Set([...HOUSE_GROUPS].map(x => t(x)));
   const hass = p.hass, d = p.draft, cats = CATEGORIES().filter(c => admin || !split || !HOUSE_TABS.has(c.id));
   const tab = cats.some(x => x.id === p.stab) ? p.stab : OLD_TABS[p.stab] || "look", cat = cats.find(c => c.id === tab);
+  const setAll = patch => { p.sundo = [...(p.sundo || []), d].slice(-60); p.draft = { ...d, ...patch }; };   // several settings, one undo step
   const set = (k, v) => { p.sundo = [...(p.sundo || []), d].slice(-60); p.draft = { ...d, [k]: v }; };   // each change is one undo step
   const setHome = (k, v) => set("home", { ...(d.home || {}), [k]: v });
   const setEnergy = (k, v) => setHome("energy", { ...(d.home?.energy || {}), [k]: v });
@@ -272,14 +276,27 @@ export function renderSettings(p) {
   const su = selfUpdate(p);
   const tbc = d.topbar || {}, setTb = (k, v) => set("topbar", { ...tbc, [k]: v });
 
+  // the background of every page without one of its own: its photo in roomImage, the rest (kind, night, times, look) in pageBg
+  const defBg = () => {
+    const b = { ...(sharedBg(d, p.rooms) ? {} : d.pageBg || {}), image: sharedBg(d, p.rooms) || (!d.roomImage || d.roomImage === ROOM_PHOTO ? undefined : d.roomImage) }, mode = b.bgMode || "one";
+    const upd = patch => { const { image, ...rest } = { ...b, ...patch }, keep = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)); setAll(newDefault(d, { roomImage: image || ROOM_PHOTO, pageBg: Object.keys(keep).length ? keep : undefined }, p.rooms)); };
+    const tl = (b.times || []).filter(x => x.image), imgs = mode === "time" && tl.length ? tl.map(x => x.image) : mode === "daynight" ? [b.image, b.imageNight || b.image] : [b.image];
+    return html`<div class="popup pinline bgdef"><div class="ptab">
+      ${bgEditor(p, { d: b, upd, mode, modes: ["one", "daynight", "time"], setMode: k => upd({ bgMode: k === "one" ? undefined : k }), none: t("Foto per kamer"), placeholder: ROOM_PHOTO,
+        pick: (cur, fn) => p.openPopup({ type: "photopick", cur, pick: id => { upd(fn(id)); p.popup = null; } }) })}
+      ${imgs.some(isAbstract) ? html`<div class="form">${bgMoveField(p, b, upd, undefined, imgs.some(isLand))}</div>` : nothing}
+      ${imgs.every(x => isAbstract(x) && !isLand(x)) ? nothing : html`<div class="form">${bgLookFields(p, b, upd, { crop: !imgs.every(isAbstract), live: "" })}</div>`}
+    </div></div>`;
+  };
+
   const content = {
     look: () => html`
       ${grp(t("Taal en tijd"), () => html`
         ${field(t("Taal"), html`<select @change=${e => set("language", e.target.value || undefined)}><option value="" ?selected=${!d.language}>${t("automatisch (taal van Home Assistant)")}</option>${Object.entries(LANGUAGES).map(([k, l]) => html`<option value=${k} ?selected=${d.language === k}>${l}</option>`)}</select>`, t("direct zichtbaar na opslaan"))}
         ${field(t("Tijdnotatie"), html`<select @change=${e => set("timeFormat", e.target.value || undefined)}><option value="" ?selected=${!d.timeFormat}>${t("automatisch (zoals Home Assistant)")}</option><option value="12" ?selected=${d.timeFormat === "12"}>${t("12-uurs (2:30 PM)")}</option><option value="24" ?selected=${d.timeFormat === "24"}>${t("24-uurs (14:30)")}</option></select>`, t("automatisch volgt de tijdnotatie in je Home Assistant-profiel"))}`)}
       ${grp(t("Uiterlijk"), () => html`
-        ${field(t("Thema"), pills([{ v: "", l: "Nova" }, { v: "classic", l: "Classic" }], d.theme || "", "", v => set("theme", v)), t("Nova: glas over de foto; Classic: effen kaarten in de stijl van HaCasa Classic, de foto blijft de achtergrond"))}
-        ${field(t("Eigen thema"), html`<button class="hct-open" @click=${() => { p.thEd = { tab: "style" }; toTop(p); }}><ha-icon icon="mdi:palette-outline"></ha-icon>${d.themeCss ? parseTheme(d.themeCss).meta.name || t("Mijn thema") : t("Thema aanpassen")}<ha-icon icon="mdi:chevron-right"></ha-icon></button>`, t("kleuren, vormen en eigen CSS, met het voorbeeld ernaast; delen en de galerij"))}
+        ${field(t("Thema"), pills([{ v: "", l: "Nova" }, { v: "classic", l: "Classic" }, { v: "community", l: t("Community") }], themeChoice(d), "", v => { if (v === "community") { openThemes(p, "gallery"); toTop(p); } else setAll(builtIn(d, v)); }), t("Nova: glas over de foto; Classic: effen kaarten, de foto blijft de achtergrond; Community: thema's die anderen hebben gemaakt"))}
+        ${field(t("Eigen thema"), html`<span class="hct-own">${!d.themeCss && d.themeKeep ? html`<button class="hct-open" @click=${() => setAll(putBack(d))}><ha-icon icon="mdi:backup-restore"></ha-icon>${t("{name} terugzetten", { name: parseTheme(d.themeKeep).meta.name || t("Mijn thema") })}</button>` : nothing}<button class=${themeChoice(d) === "own" ? "hct-open on" : "hct-open"} @click=${() => { openThemes(p); toTop(p); }}><ha-icon icon="mdi:palette-outline"></ha-icon>${d.themeCss ? parseTheme(d.themeCss).meta.name || t("Mijn thema") : t("Thema aanpassen")}<ha-icon icon="mdi:chevron-right"></ha-icon></button></span>`, t("maak je eigen thema of pas er een aan: kleuren, vormen en eigen CSS, met het voorbeeld ernaast"))}
         ${d.theme === "classic" ? field(t("Kleurmodus"), pills([{ v: "", l: t("automatisch") }, { v: "light", l: t("licht") }, { v: "dark", l: t("donker") }, { v: "sun", l: t("met de zon") }], d.themeMode === "auto" ? "" : d.themeMode || "", "", v => set("themeMode", v)), t("automatisch volgt de donkere modus van Home Assistant; met de zon is licht overdag en donker na zonsondergang"))
           : field(t("Kleurmodus"), pills([{ v: "", l: t("donker") }, { v: "light", l: t("licht") }, { v: "auto", l: t("automatisch") }, { v: "sun", l: t("met de zon") }], d.themeMode === "dark" ? "" : d.themeMode || "", "", v => set("themeMode", v || undefined)), t("licht: heldere glazen kaarten met donkere tekst; automatisch volgt de donkere modus van Home Assistant; met de zon is licht overdag en donker na zonsondergang"))}
         ${field(t("Weerspiegeling"), check(d.reflect ?? (d.theme === "classic" && !d.noReflect), v => set("reflect", v)), t("een zachte, wazige spiegeling van de kaarten eronder, zoals op een tafelblad; op een groot scherm"))}
@@ -327,33 +344,29 @@ export function renderSettings(p) {
     `,
     // every background in one place. A pick here means one fixed background: a page that changed with the time or the lights
     // goes to "one"; its other photos stay stored, so switching the kind back in the page settings brings them back
+    // every background in one place: the default one (pagebg.js), the pages with one of their own, and the library pages
     bg: () => {
-      const keys = ["home", ...p.rooms.map(r => r.id)], pg = d.pages || {}, kind = k => bgMode(pg[k]);
-      const KIND = { daynight: t("Dag en nacht"), time: t("Per tijdstip"), live: t("Licht en effecten") };
-      const first = pg.home?.image, same = !d.homeMood && keys.every(k => pg[k]?.image === first && (kind(k) === "one" || kind(k) === "live"));
-      const put = (list, image) => {
-        const now = p.draft, pages = { ...(now.pages || {}) };
-        for (const k of list) { const { image: _, bgMode: was, ...rest } = pages[k] || {}; pages[k] = image ? { ...rest, image, bgMode: "one" } : { ...rest, ...(was && was !== "one" ? { bgMode: was } : {}) }; }
-        p.sundo = [...(p.sundo || []), now].slice(-60);
-        p.draft = { ...now, pages, ...(list.includes("home") && image ? { homeMood: undefined } : {}) };   // the series that follows weather and time would cover the pick
-      };
-      const pickFor = (list, cur) => () => { if (list.length === 1) p.pvPage = list[0]; p.openPopup({ type: "photopick", cur, pick: id => { put(list, id); p.popup = null; } }); };
+      const keys = ["home", ...p.rooms.map(r => r.id)], rm = k => p.rooms.find(r => r.id === k);
+      const own = keys.filter(k => ownBg(d, k, rm(k))), KIND = { daynight: t("Dag en nacht"), time: t("Per tijdstip"), live: t("Licht en effecten") };
+      const put = (k, image) => { const pages = { ...(d.pages || {}) }; pages[k] = image ? { ...pages[k], image, bgMode: "one" } : freeBg(pages[k]);
+        setAll({ pages, ...(k === "home" ? { homeMood: image ? undefined : d.homeMood, ...(homeOwn(d) ? { homeImage: HOME_PHOTO } : {}) } : {}) }); };   // the series that follows weather and time would cover the pick
+      const pick = k => { p.pvPage = k; p.openPopup({ type: "photopick", cur: pageBg(d, k).image, pick: id => { put(k, id); p.popup = null; } }); };
       return html`
-      ${grp(t("Alle pagina's"), () => fdiv(t("Eén achtergrond voor alles"), photoField(p, same ? first : undefined, v => put(keys, v), same ? "" : t("anders per pagina"), pickFor(keys, same ? first : undefined), same ? t("Standaard") : t("Verschillend")), t("vervangt de achtergrond van de startpagina en alle kamers")), { flat: true })}
-      ${grp(t("Per pagina"), () => keys.map(k => { const mode = kind(k), def = k === "home" ? d.homeImage : (d.roomImage || "").replace("{slug}", p.rooms.find(r => r.id === k)?.slug || "");
-        return fdiv(pageName(k), html`<div class="bgrow">${photoField(p, pg[k]?.image, v => put([k], v), def || "", pickFor([k], pg[k]?.image))}<button class="ib" title=${t("Meer opties")} aria-label=${t("Meer opties")} @click=${() => { p.sgrpOpen = "page|bg"; p.openPopup({ type: "page", key: k, tab: "bg" }); }}><ha-icon icon="mdi:tune-variant"></ha-icon></button></div>`, k === "home" && d.homeMood ? t("Startfoto volgt weer en tijd") : KIND[mode] || ""); }),
+      ${own.length && !sharedBg(d, p.rooms) ? html`<div class="sbanner"><ha-icon icon="mdi:image-multiple-outline"></ha-icon><div><b>${own.length === keys.length ? t("Geen pagina volgt de standaardachtergrond.") : own.length === 1 ? t("1 pagina heeft een eigen achtergrond.") : t("{n} pagina's hebben een eigen achtergrond.", { n: own.length })}</b> ${t("Wat je hieronder kiest, zie je daar niet.")}</div><button @click=${() => setAll(allDefault(d, p.rooms))}>${t("Overal gebruiken")}</button></div>` : nothing}
+      ${grp(t("Standaardachtergrond"), () => defBg(), { bare: true, flat: true, foot: t("voor de startpagina en elke kamer zonder eigen achtergrond. In een pad wordt {slug} de naam van de kamer.", { slug: "{slug}" }) })}
+      ${grp(t("Per pagina"), () => keys.map(k => { const pc = pageBg(d, k), mode = pageMode(pc);
+        return fdiv(pageName(k), html`<div class="bgrow">${photoField(p, pc.image, () => put(k), rm(k)?.pic ? t("de foto van deze ruimte in Home Assistant") : t("volgt de standaardachtergrond"), () => pick(k))}<button class="ib" title=${t("Meer opties")} aria-label=${t("Meer opties")} @click=${() => { p.sgrpOpen = "page|bg"; p.openPopup({ type: "page", key: k, tab: "bg" }); }}><ha-icon icon="mdi:tune-variant"></ha-icon></button></div>`, k === "home" && d.homeMood ? t("Startfoto volgt weer en tijd") : KIND[mode] || ""); }),
         { flat: true, foot: t("meer opties: dag en nacht, per tijdstip, helderheid, vervagen en uitsnede") })}
       ${grp(t("Overige"), () => html`
         ${(() => { const own = d.libBg && d.libBg !== "home" ? d.libBg : "", pick = () => p.openPopup({ type: "photopick", cur: own, pick: id => { set("libBg", id); p.popup = null; } });
           return fdiv(t("Achtergrond van mediatheek, muziek en foto's"), html`${pills([{ v: "", l: t("hoes of filmbeeld") }, { v: "home", l: t("zoals de startpagina") }, { v: "own", l: t("eigen achtergrond") }], own ? "own" : d.libBg || "", "", v => v === "own" ? pick() : set("libBg", v || undefined))}
-            ${own ? photoField(p, own, v => set("libBg", v), "", pick) : nothing}`, t("hoes of filmbeeld: wisselt mee met wat je op die pagina bekijkt")); })()}
-        ${keys.slice(1).every(k => pg[k]?.image) ? nothing : fdiv(t("Standaardachtergrond kamers"), photoField(p, d.roomImage, v => set("roomImage", v), "/local/images/rooms/{slug}.jpg", () => p.openPopup({ type: "photopick", cur: d.roomImage, pick: id => { set("roomImage", id); p.popup = null; } })), t("voor elke kamer zonder eigen achtergrond; die kies je hierboven. In een pad wordt {slug} de naam van de kamer.", { slug: "{slug}" }))}`, { flat: true })}`;   // the default only counts for rooms without their own: with none left it would do nothing
+            ${own ? photoField(p, own, v => set("libBg", v), "", pick) : nothing}`, t("hoes of filmbeeld: wisselt mee met wat je op die pagina bekijkt")); })()}`, { flat: true })}`;
     },
     rooms: () => html`
       ${grp(t("Pagina's"), () => html`
         <ul class="rooms">${["home", ...p.rooms.map(r => r.id)].map(key => { const pc = d.pages?.[key] || {}; const n = (pc.hidden || []).length, o = (pc.order || []).length, tk = Object.values(pc.ticker || {}).filter(v => v === false).length;
-          return html`<li class="on"><span>${pageName(key)}<small>${[pc.title && t("titel: {t}", { t: pc.title }), pc.image && t("eigen foto"), n && t("{n} verborgen", { n }), o && t("eigen volgorde"), tk && t("{n} meldingen uit", { n: tk }), (pc.lines || []).length && t("{n} eigen regels", { n: pc.lines.length })].filter(Boolean).join(" · ") || t("standaard")}</small></span>
-            ${Object.keys(pc).length ? html`<button class="ib" title=${t("Herstel")} aria-label=${t("Herstel")} @click=${() => { const pages = { ...d.pages }; delete pages[key]; set("pages", pages); }}><ha-icon icon="mdi:restore"></ha-icon></button>` : nothing}<button class="ib" title=${t("Instellingen")} aria-label=${t("Instellingen")} @click=${() => p.openPopup({ type: "page", key })}><ha-icon icon="mdi:cog-outline"></ha-icon></button></li>`; })}
+          return html`<li class="on"><span>${pageName(key)}<small>${[pc.title && t("titel: {t}", { t: pc.title }), pageMode(pageBg(d, key)) !== "default" && t("eigen achtergrond"), n && t("{n} verborgen", { n }), o && t("eigen volgorde"), tk && t("{n} meldingen uit", { n: tk }), (pc.lines || []).length && t("{n} eigen regels", { n: pc.lines.length })].filter(Boolean).join(" · ") || t("standaard")}</small></span>
+            ${Object.keys(pc).length || (key === "home" && homeOwn(d)) ? html`<button class="ib" title=${t("Herstel")} aria-label=${t("Herstel")} @click=${() => { const pages = { ...d.pages }; delete pages[key]; setAll({ pages, ...(key === "home" && homeOwn(d) ? { homeImage: HOME_PHOTO } : {}) }); }}><ha-icon icon="mdi:restore"></ha-icon></button>` : nothing}<button class="ib" title=${t("Instellingen")} aria-label=${t("Instellingen")} @click=${() => p.openPopup({ type: "page", key })}><ha-icon icon="mdi:cog-outline"></ha-icon></button></li>`; })}
           <li class="on"><span>${t("Sensoren")}</span><button class="ib" title=${t("Instellingen")} aria-label=${t("Instellingen")} @click=${() => p.openPopup({ type: "sensorPageSettings" })}><ha-icon icon="mdi:cog-outline"></ha-icon></button></li></ul>`,
         { foot: t("per pagina: titel, foto, kop, kaarten en de meldingenregel. Sneller: houd de titel van een pagina ingedrukt.") })}
       ${grp(t("Extra pagina's"), () => [["media", t("Mediatheek"), t("films en series van je mediaserver"), true], ["music", t("Muziek"), t("je bibliotheek uit Music Assistant"), muOn], ["photos", t("Foto's"), t("uit de mediabronnen van Home Assistant"), phOn]].filter(x => x[3]).map(([k, l, sub]) => { const c = d[k] || {}, cur = c.off === true ? "off" : c.room === false ? "more" : "bar";
