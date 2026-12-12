@@ -36,11 +36,11 @@ export function mediaUrl(p, id) {
 export const imageSrc = (p, v) => isMedia(v) ? mediaUrl(p, v) : isAbstract(v) ? abstractUrl(p, v) : v || "";
 
 /** a photo setting: a tile with the picture (tap to change), its name and where it comes from. placeholder: what shows
- *  when nothing is picked (the default photo). A path or URL is typed in the picker */
-export function photoField(p, value, set, placeholder, open) {
+ *  when nothing is picked (the default photo); none: the name shown then. A path or URL is typed in the picker */
+export function photoField(p, value, set, placeholder, open, none = t("Standaard")) {
   const abs = isAbstract(value), med = isMedia(value);
   const src = abs ? abstractThumb(value) : med ? mediaUrl(p, value) : value && !value.includes("{") ? value : "";
-  const name = abs ? abstractName(value) : med ? photoName(decodeURIComponent(value.split("/").pop() || "")) : value ? photoName(value.split("/").pop() || value) : t("Standaard");
+  const name = abs ? abstractName(value) : med ? photoName(decodeURIComponent(value.split("/").pop() || "")) : value ? photoName(value.split("/").pop() || value) : none;
   const from = abs ? t("achtergrond van HaCasa") : med ? t("uit Mijn media") : value ? value : placeholder ? placeholder : t("nog niets gekozen");
   return html`<div class=${classMap({ phf: true, none: !value })}>
     <button class="pht" title=${t("Kiezen")} @click=${open} style=${src ? `background-image:url("${src}")` : ""}>${src ? nothing : html`<ha-icon icon="mdi:image-plus-outline"></ha-icon>`}</button>
@@ -100,7 +100,7 @@ export function photoPicker(p, pop) {
   };
   const lastName = id => { try { return decodeURIComponent(String(id).split("/").pop() || ""); } catch { return String(id).split("/").pop(); } };
   const title = !n ? t("Mijn media") : (n.title === "media" || n.title === "My media") ? t("Mijn media") : n.title || (here.startsWith(ROOT + "/") && !here.endsWith("/.") ? lastName(here) : t("Mijn media"));
-  return html`<div class="popup wide phpk"><h2>${t("Foto kiezen")}<span class="hb"><button title=${t("Sluiten")} @click=${back}><ha-icon icon="mdi:close"></ha-icon></button></span></h2>
+  return html`<div class="popup wide phpk"><h2>${t("Achtergrond kiezen")}<span class="hb"><button title=${t("Sluiten")} @click=${back}><ha-icon icon="mdi:close"></ha-icon></button></span></h2>
     ${(() => {   // HaCasa's own backgrounds in tabs: abstract colour fields, plain gradients (room photos can join here later)
       const tabs = [["abs", t("Abstract"), ABSTRACTS(), t("rustige, abstracte achtergronden; licht of donker")], ["grad", t("Verlopen"), GRADIENTS(), t("effen kleurverlopen, donker en licht")]];
       const cur = pop.htab || (GRADIENTS().some(g => "hacasa:" + g.id === pop.cur) ? "grad" : "abs"), tab = tabs.find(x => x[0] === cur) || tabs[0];
@@ -134,6 +134,9 @@ export const photoPickStyles = `
   .phf{display:flex;align-items:center;gap:12px;min-width:0;padding:6px;border-radius:var(--hc-radius-xl);background:rgba(var(--hc-shade-rgb),.18)}
   .phf .pht{flex:none;width:84px;aspect-ratio:16 / 10;display:grid;place-items:center;padding:0;border:0;border-radius:var(--hc-radius-md);background:var(--hc-fill-2) center / cover no-repeat;color:inherit;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(var(--hc-neutral-rgb),.18)}
   .phf .pht ha-icon{--mdc-icon-size:22px;opacity:.6}
+  .bgrow{display:flex;align-items:center;gap:6px;min-width:0;width:100%}   /* Settings → Background: a page's photo and its other options */
+  .bgrow .phf{flex:1}
+  .bgrow .ib{flex:none}
   .phf.none .pht{background-color:transparent;box-shadow:inset 0 0 0 1.5px rgba(var(--hc-neutral-rgb),.35);border:0}
   .phf .phm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
   .phf .phm b{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

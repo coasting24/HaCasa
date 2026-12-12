@@ -83,7 +83,7 @@ export function bgEditor(p, pop, d, upd, baseUrl, ph, abs = false) {
     <div class="form"><div class="f"><span>${t("Soort achtergrond")}<small>${sub}</small></span>
       <div class="seg">${modes.map(([k, l]) => { const off = k === "live" && abs && mode !== "live";   // lights and effects need a real photo of the room
         return html`<button class=${mode === k ? "on" : ""} ?disabled=${off} title=${off ? t("niet bij een achtergrond van HaCasa: kies eerst een eigen foto") : ""} @click=${() => upd({ bgMode: k })}>${l}</button>`; })}</div></div>
-      ${mode === "one" || mode === "live" ? html`<div class="f"><span>${t("Foto")}${mode === "live" && abs ? html`<small>${t("licht en effecten werken niet op een achtergrond van HaCasa; kies een eigen foto van de kamer")}</small>` : nothing}</span>${ph("image")}</div>` : nothing}
+      ${mode === "one" || mode === "live" ? html`<div class="f"><span>${mode === "live" ? t("Foto") : t("Achtergrond")}${mode === "live" && abs ? html`<small>${t("licht en effecten werken niet op een achtergrond van HaCasa; kies een eigen foto van de kamer")}</small>` : nothing}</span>${ph("image")}</div>` : nothing}
       ${mode === "daynight" ? (() => { const dk = d.nightBy === "dark", dark = p.isDark;
         return html`<div class="f"><span>${t("Wisselen bij")}<small>${dk ? t("de donkere modus van Classic of van Home Assistant; nu: {now}", { now: dark ? t("donker") : t("licht") })
             : sun ? t("zonsondergang en zonsopkomst, zoals de zon in Home Assistant; nu: {now}", { now: sun.state === "below_horizon" ? t("nacht") : t("dag") }) : t("van 20:00 tot 07:00 (er is geen zon-entiteit)")}</small></span>

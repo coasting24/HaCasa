@@ -53,8 +53,8 @@ function whereOf(path) {
   if (a === "saver") return { tab: "saver", grp: SAVER[b] };
   if (a in LOOK) return { tab: "look", grp: LOOK[a] };
   if (a === "more") return { tab: "rooms", grp: "Meer-menu" };
-  if (a === "pageModes" || a === "libBg" || a === "media" && b === "off") return { tab: "rooms", grp: "Extra pagina's" };
-  if (a === "roomImage") return { tab: "rooms", grp: "Pagina's" };
+  if (a === "pageModes" || a === "media" && b === "off") return { tab: "rooms", grp: "Extra pagina's" };
+  if (a === "roomImage" || a === "libBg") return { tab: "bg", grp: "Overige" };
   if (["situations", "situationEntity", "nightDim", "leavingArm", "leavingDoor"].includes(a)) return { tab: "home", grp: "Situatie" };
   if (a === "home") { const h = HOME[b]; return Array.isArray(h) ? { tab: h[0], grp: h[1] } : { tab: "home", grp: h || "Kop, titel en foto" }; }
   if (a === "dyn" || a === "devices") return { tab: "dyn" };

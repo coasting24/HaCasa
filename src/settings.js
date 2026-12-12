@@ -15,6 +15,7 @@ import { domain, slug, roomSlug, SUFFIX, VERSION, labelClick, buildLabel } from 
 import { topbarFields } from "./topbar.js";
 import { pagePanel } from "./popups.js";
 import { photoField } from "./photopick.js";
+import { bgMode } from "./livephoto.js";
 import { QUICK_TYPES, QUICK_DOMAINS, triggerCandidates, selfUpdate } from "./features.js";
 import { headerSensorFields } from "./header-settings.js";
 import { PAGES, OVERVIEW_PAGES } from "./pages.js";
@@ -211,6 +212,7 @@ const chips = (states, cur, allIds, setList, extra = () => nothing) => html`<div
  *  (card-globals.js), what one page uses in its page settings */
 export const CATEGORIES = () => [
   { id: "look", label: t("Weergave"), sub: t("taal, uiterlijk, bovenbalk en kamers, telefoon"), icon: "mdi:palette-outline" },
+  { id: "bg", label: t("Achtergrond"), sub: t("een kleur of foto, voor alle pagina's of per pagina"), icon: "mdi:image-outline" },
   { id: "saver", label: t("Schermbeveiliging"), sub: t("wat het scherm toont als niemand het gebruikt, wakker worden, nacht"), icon: "mdi:monitor-shimmer", note: t("Tik op een modus om hem links te zien; het vinkje zet hem aan.") },
   { id: "rooms", label: t("Pagina's"), sub: t("per pagina, extra pagina's, Meer-menu"), icon: "mdi:file-document-multiple-outline" },
   { id: "home", label: t("Startpagina"), sub: t("meldingen, aandacht, situatie, snelle acties"), icon: "mdi:home-outline", note: t("Wat de startpagina doet, naast de kaarten zelf.") },
@@ -253,11 +255,11 @@ export function renderSettings(p) {
 
   const base = p.baseConfig || p.config, dirty = stripped(d) !== stripped(base), side = !!p.studio, nChg = dirty ? Math.max(1, diffList(d, base).length) : 0;
   /** a group: a small heading over one rounded list of rows. The body is a function so the search can tell which group a row is in */
-  const grp = (title, body, { meta = "", foot = "", bare = false, wide = false } = {}) => {
+  const grp = (title, body, { meta = "", foot = "", bare = false, wide = false, flat = false } = {}) => {
     if (split && houseG.has(title)) { if (!admin) return nothing; meta = html`<em class="shouse" title=${t("Geldt voor iedereen in huis; alleen een beheerder kan dit wijzigen")}><ha-icon icon="mdi:home-account"></ha-icon>${t("Hele huis")}</em>${meta ? html` ${meta}` : nothing}`; }
     if (INDEX) { CUR_GRP = title; INDEX.push({ cat: CUR_CAT, grp: title, label: title }); }
     // the studio's side panel folds every group: one open at a time, the rest closed (the search still sees them all)
-    const fold = side && !INDEX, id = tab + "|" + title, open = !fold || p.sgrpOpen === id, b = open ? body() : nothing;
+    const fold = side && !INDEX && !flat, id = tab + "|" + title, open = !fold || p.sgrpOpen === id, b = open ? body() : nothing;
     const m = meta ? html`<small>${meta}</small>` : nothing;
     if (fold) return html`<section class=${open ? "sgrp fold open" : "sgrp fold"} data-g=${title}><h3><button aria-expanded=${open ? "true" : "false"} @click=${() => { p.sgrpOpen = open ? null : id; p.requestUpdate(); }}><span>${title}${forkTag(title)}</span>${m}<ha-icon icon="mdi:chevron-down"></ha-icon></button></h3>${open ? html`${bare ? b : html`<div class="list">${b}</div>`}${foot ? html`<p class="sfoot">${foot}</p>` : nothing}` : nothing}</section>`;
     return html`<section class=${wide ? "sgrp wide" : "sgrp"} data-g=${title}><h3>${title}${forkTag(title)}${m}</h3>${bare ? b : html`<div class="list">${b}</div>`}${foot ? html`<p class="sfoot">${foot}</p>` : nothing}</section>`;
@@ -323,9 +325,30 @@ export function renderSettings(p) {
         ${field(t("Speler"), select(hass, "media_player", d.home?.nowPlaying?.player, v => setNp("player", v || undefined), { empty: t("de speler die nu speelt") }))}
         ${field(t("Laatste nummer laten staan"), check(!!d.home?.nowPlaying?.keep, v => setNp("keep", v || undefined)), t("anders verdwijnt de balk als er niets speelt"))}`, { foot: t("op telefoons een nu-speelt-balk boven de navigatie; tik erop voor de bediening") })}
     `,
+    // every background in one place. A pick here means one fixed background: a page that changed with the time or the lights
+    // goes to "one"; its other photos stay stored, so switching the kind back in the page settings brings them back
+    bg: () => {
+      const keys = ["home", ...p.rooms.map(r => r.id)], pg = d.pages || {}, kind = k => bgMode(pg[k]);
+      const KIND = { daynight: t("Dag en nacht"), time: t("Per tijdstip"), live: t("Licht en effecten") };
+      const first = pg.home?.image, same = !d.homeMood && keys.every(k => pg[k]?.image === first && (kind(k) === "one" || kind(k) === "live"));
+      const put = (list, image) => {
+        const now = p.draft, pages = { ...(now.pages || {}) };
+        for (const k of list) { const { image: _, bgMode: was, ...rest } = pages[k] || {}; pages[k] = image ? { ...rest, image, bgMode: "one" } : { ...rest, ...(was && was !== "one" ? { bgMode: was } : {}) }; }
+        p.sundo = [...(p.sundo || []), now].slice(-60);
+        p.draft = { ...now, pages, ...(list.includes("home") && image ? { homeMood: undefined } : {}) };   // the series that follows weather and time would cover the pick
+      };
+      const pickFor = (list, cur) => () => { if (list.length === 1) p.pvPage = list[0]; p.openPopup({ type: "photopick", cur, pick: id => { put(list, id); p.popup = null; } }); };
+      return html`
+      ${grp(t("Alle pagina's"), () => fdiv(t("Eén achtergrond voor alles"), photoField(p, same ? first : undefined, v => put(keys, v), same ? "" : t("anders per pagina"), pickFor(keys, same ? first : undefined), same ? t("Standaard") : t("Verschillend")), t("vervangt de achtergrond van de startpagina en alle kamers")), { flat: true })}
+      ${grp(t("Per pagina"), () => keys.map(k => { const mode = kind(k), def = k === "home" ? d.homeImage : (d.roomImage || "").replace("{slug}", p.rooms.find(r => r.id === k)?.slug || "");
+        return fdiv(pageName(k), html`<div class="bgrow">${photoField(p, pg[k]?.image, v => put([k], v), def || "", pickFor([k], pg[k]?.image))}<button class="ib" title=${t("Meer opties")} aria-label=${t("Meer opties")} @click=${() => { p.sgrpOpen = "page|bg"; p.openPopup({ type: "page", key: k, tab: "bg" }); }}><ha-icon icon="mdi:tune-variant"></ha-icon></button></div>`, k === "home" && d.homeMood ? t("Startfoto volgt weer en tijd") : KIND[mode] || ""); }),
+        { flat: true, foot: t("meer opties: dag en nacht, per tijdstip, helderheid, vervagen en uitsnede") })}
+      ${grp(t("Overige"), () => html`
+        ${field(t("Achtergrond van mediatheek, muziek en foto's"), pills([{ v: "", l: t("eigen beeld") }, { v: "home", l: t("zoals de startpagina") }], d.libBg || "", "", v => set("libBg", v || undefined)), t("eigen beeld: de hoes, de film of de foto; of de achtergrond van je startpagina"))}
+        ${keys.slice(1).every(k => pg[k]?.image) ? nothing : fdiv(t("Standaardachtergrond kamers"), photoField(p, d.roomImage, v => set("roomImage", v), "/local/images/rooms/{slug}.jpg", () => p.openPopup({ type: "photopick", cur: d.roomImage, pick: id => { set("roomImage", id); p.popup = null; } })), t("voor elke kamer zonder eigen achtergrond; die kies je hierboven. In een pad wordt {slug} de naam van de kamer.", { slug: "{slug}" }))}`, { flat: true })}`;   // the default only counts for rooms without their own: with none left it would do nothing
+    },
     rooms: () => html`
       ${grp(t("Pagina's"), () => html`
-        ${fdiv(t("Standaardachtergrond kamers"), photoField(p, d.roomImage, v => set("roomImage", v), "/local/images/rooms/{slug}.jpg", () => p.openPopup({ type: "photopick", cur: d.roomImage, pick: id => { set("roomImage", id); p.popup = null; } })), t("voor elke kamer zonder eigen achtergrond; een eigen achtergrond kies je per pagina met het tandwiel. In een pad wordt {slug} de naam van de kamer.", { slug: "{slug}" }))}
         <ul class="rooms">${["home", ...p.rooms.map(r => r.id)].map(key => { const pc = d.pages?.[key] || {}; const n = (pc.hidden || []).length, o = (pc.order || []).length, tk = Object.values(pc.ticker || {}).filter(v => v === false).length;
           return html`<li class="on"><span>${pageName(key)}<small>${[pc.title && t("titel: {t}", { t: pc.title }), pc.image && t("eigen foto"), n && t("{n} verborgen", { n }), o && t("eigen volgorde"), tk && t("{n} meldingen uit", { n: tk }), (pc.lines || []).length && t("{n} eigen regels", { n: pc.lines.length })].filter(Boolean).join(" · ") || t("standaard")}</small></span>
             ${Object.keys(pc).length ? html`<button class="ib" title=${t("Herstel")} aria-label=${t("Herstel")} @click=${() => { const pages = { ...d.pages }; delete pages[key]; set("pages", pages); }}><ha-icon icon="mdi:restore"></ha-icon></button>` : nothing}<button class="ib" title=${t("Instellingen")} aria-label=${t("Instellingen")} @click=${() => p.openPopup({ type: "page", key })}><ha-icon icon="mdi:cog-outline"></ha-icon></button></li>`; })}
@@ -335,8 +358,7 @@ export function renderSettings(p) {
           return field(l, pills([{ v: "bar", l: t("in de kamerbalk") }, { v: "more", l: t("onder Meer") }, { v: "off", l: t("uit") }], cur, "bar", v => set(k, { ...c, off: v === "off" ? true : undefined, room: v === "more" ? false : undefined })), sub); }).concat(
           // the overview pages: under More unless moved into the room bar or switched off
           OVERVIEW_PAGES.map(k => { const pm = d.pageModes || {}, cur = pm[k] || "more";
-            return field(t(PAGES[k].label), pills([{ v: "bar", l: t("in de kamerbalk") }, { v: "more", l: t("onder Meer") }, { v: "off", l: t("uit") }], cur, "more", v => { const next = { ...pm, [k]: v === "more" ? undefined : v }; set("pageModes", Object.values(next).some(Boolean) ? next : undefined); }), t(PAGES[k].sub)); }),
-          field(t("Achtergrond van mediatheek, muziek en foto's"), pills([{ v: "", l: t("eigen beeld") }, { v: "home", l: t("zoals de startpagina") }], d.libBg || "", "", v => set("libBg", v || undefined)), t("eigen beeld: de hoes, de film of de foto; of de achtergrond van je startpagina"))),
+            return field(t(PAGES[k].label), pills([{ v: "bar", l: t("in de kamerbalk") }, { v: "more", l: t("onder Meer") }, { v: "off", l: t("uit") }], cur, "more", v => { const next = { ...pm, [k]: v === "more" ? undefined : v }; set("pageModes", Object.values(next).some(Boolean) ? next : undefined); }), t(PAGES[k].sub)); })),
         { foot: t("in de kamerbalk: als laatste kamer; onder Meer: via het Meer-menu; uit: ook geen kaart op de startpagina") })}
       ${grp(t("Meer-menu"), () => html`
         ${more.map((m, i) => html`<div class="row r4">${text(m.label, v => setMore(i, "label", v), "label")}${iconInput(p, m.icon, v => setMore(i, "icon", v), "mdi:link")}${text(m.path, v => setMore(i, "path", v), "/pad")}<button @click=${() => set("more", more.filter((_, j) => j !== i))}>×</button></div>`)}
