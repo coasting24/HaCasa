@@ -62,7 +62,7 @@ export const outsideStyles = `
   .card.wxout .owarn em{font-style:normal;font-weight:500;opacity:.85}
   .card.wxout .ofacts{grid-area:f;display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;min-width:0}
   .card.wxout .ofacts>button{min-width:0;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;border-radius:6px}
-  .card.wxout .ofacts>button:active{background:rgba(255,255,255,.08)}
+  .card.wxout .ofacts>button:active{background:var(--hc-fill-2)}
   .card.wxout button.owarn{font:inherit;font-size:13px;font-weight:600;cursor:pointer;width:100%;text-align:left}
   .popup [data-sec].secflash{animation:secFlash 1.6s ease}
   @keyframes secFlash{0%,100%{box-shadow:none}20%,60%{box-shadow:0 0 0 2px rgba(255,210,122,.7)}}

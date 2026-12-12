@@ -177,9 +177,9 @@ export const diaryStyles = `
   .popup .diarynav button{display:flex;align-items:center;justify-content:center;gap:4px}
   .popup .diarynav button:disabled{opacity:.35;cursor:default}
   .popup ul.diaryl{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
-  .popup ul.diaryl li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;padding:10px 4px;border-top:1px solid rgba(255,255,255,.08);font-size:15px;line-height:1.45}
+  .popup ul.diaryl li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;padding:10px 4px;border-top:1px solid var(--hc-fill-2);font-size:15px;line-height:1.45}
   .popup ul.diaryl li:first-child{border-top:0}
-  .popup ul.diaryl .di{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.1)}
+  .popup ul.diaryl .di{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--hc-fill-3)}
   .popup ul.diaryl .di img,.popup ul.diaryl .di ha-icon{width:18px;height:18px;--mdc-icon-size:18px}
   .card.diary .s{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 `;

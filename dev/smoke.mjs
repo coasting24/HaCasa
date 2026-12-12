@@ -72,7 +72,7 @@ async function open(hash, sel) {
   return evaluate(CHECK(sel));
 }
 
-const ROUTES = [["/", ".strip"], ["/living_room", ".strip"], ["/-/media", "section.title"], ["/-/music", ".mltitle"], ["/-/photos", "section.title"],
+const ROUTES = [["/", ".strip"], ["/living_room", ".strip"], ["/-/media", ".mltitle, section.title"], ["/-/music", ".mltitle"], ["/-/photos", ".mltitle, section.title"],
   ["/-/sensors", "section"], ["/-/energy", "section"], ["/-/security", "section"], ["/-/system", "section"], ["/-/automations", "section"], ["/-/settings", "nav.tabs"]];
 for (const [label, w, h, mobile] of [["desktop", 1280, 860, false], ["phone", 390, 844, true]]) {
   await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: mobile ? 3 : 1, mobile });
@@ -83,10 +83,11 @@ for (const [label, w, h, mobile] of [["desktop", 1280, 860, false], ["phone", 39
   for (let i = 0; i < tabs; i++) await step(`${label} settings tab ${i + 1}/${tabs}`, async () => {
     const name = await evaluate(`(() => { const b = document.querySelector("hacasa-nova").renderRoot.querySelectorAll("nav.tabs button")[${i}]; b.click(); return b.textContent.trim(); })()`);
     await sleep(500);
-    const n = await evaluate(`document.querySelector("hacasa-nova").renderRoot.querySelectorAll("section.pcard, .pcard").length`);
+    const n = await evaluate(`document.querySelector("hacasa-nova").renderRoot.querySelectorAll(".scontent .sgrp, .scontent .pcard").length`);
     return n ? "" : `tab "${name}" shows no section`;
   });
-  // a few popups, opened the way the panel does
+  // a few popups, opened the way the panel does (from the start page: next to the settings they open inside the preview)
+  await open("/", ".strip");
   for (const pop of [{ type: "diag" }, { type: "mlhelp" }, { type: "people" }, { type: "weather" }]) await step(`${label} popup ${pop.type}`, async () => {
     await evaluate(`(() => { const el = document.querySelector("hacasa-nova"); el.openPopup(${JSON.stringify(pop)}); })()`);
     await sleep(pop.type === "diag" ? 1500 : 500);
