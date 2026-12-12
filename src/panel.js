@@ -785,8 +785,11 @@ class HacasaNova extends LitElement {
     // phone: grid, no row edges; performance mode: fixed edge strips showing the background instead (per-card masks change
     // every scroll frame and make each edge card repaint with its picture: measured, that was most of the mode's scroll
     // cost; a mask on the scrolling row costs as much)
-    const own = this.classList.contains("classic") || !!this.preview;   // Classic fades the row itself (classic.js); the settings preview is scaled, so the measurements below would be off
     const shade = this.classList.contains("shade");   // "Card row edges: shadow": the original's dark edges (stripFades), cards cut at the title line
+    // Classic fades per card too; its own fade of the whole row (classic.js) stays for "shadow", performance mode and the
+    // settings preview, which is scaled, so the measurements below would be off
+    const own = !!this.preview || (this.classList.contains("classic") && (shade || !!this.config.perfMode));
+    this.classList.toggle("cardfade", !own && !shade);
     if (own || innerWidth <= 900 || (this.classList.contains("perf") && !shade)) {
       for (const c of st.querySelectorAll("[data-fm]")) { c.removeAttribute("data-fm"); c.__g = ""; }
       st.classList.toggle("scrolled", st.scrollLeft > 4); return;

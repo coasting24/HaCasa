@@ -85,7 +85,7 @@ export const classicStyles = `
   /* Classic: no dark shadow at the end of the card row; the cards themselves fade out to see-through there */
   @media (min-width:901px){
     :host(.classic) .sfade{display:none}
-    :host(.classic) .strip{--fl:0px;--fr:90px;-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent)}
+    :host(.classic:not(.cardfade)) .strip{--fl:0px;--fr:90px;-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent)}
     :host(.classic) .strip.atend{--fr:0px}
     /* room on the left for the first card's shadow: the row clipped it in a straight line where the row starts */
     :host(.classic) .strip{left:calc(var(--pad) - 32px);padding-left:32px;scroll-padding-left:32px}
