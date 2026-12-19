@@ -412,9 +412,9 @@ export function renderSettings(p) {
     bg: () => {
       const keys = ["home", ...p.rooms.map(r => r.id)], rm = k => p.rooms.find(r => r.id === k);
       const setBg = lk ? patch => setAll(lookDiff(d, lk, ld, { ...ld, ...patch })) : setAll;   // for one kind of device: into its own look
-      const own = keys.filter(k => ownBg(ld, k, rm(k))), KIND = { daynight: t("Dag en nacht"), time: t("Per tijdstip"), live: t("Licht en effecten") };
+      const own = keys.filter(k => ownBg(ld, k, rm(k))), KIND = { daynight: t("Dag en nacht"), time: t("Per tijdstip"), live: t("Licht en effecten"), car: t("Auto aanwezig") };
       const put = (k, image) => { if (lk && !image) return setAll(lookReset(d, lk, ["pages:" + k]));   // back to what all devices have there
-        const pages = { ...(ld.pages || {}) }; const was = bgMode(pages[k]) === "live" ? keepOwn(pages[k]) : pages[k];   // the photo without the lights would be lost
+        const pages = { ...(ld.pages || {}) }; const was = ["live", "car"].includes(bgMode(pages[k])) ? keepOwn(pages[k]) : pages[k];   // the photo without the lights would be lost
         pages[k] = image ? { ...was, image, bgMode: "one" } : freeBg(was);
         setBg({ pages, ...(k === "home" ? { ...(image ? moodOff(ld) : {}), ...(homeOwn(ld) ? { homeImage: HOME_PHOTO } : {}) } : {}) }); };   // the series that follows weather and time would cover the pick
       const pick = k => { p.pvPage = k; p.openPopup({ type: "photopick", cur: pageBg(ld, k).image, pick: id => { put(k, id); p.popup = null; } }); };
